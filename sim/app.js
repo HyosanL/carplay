@@ -1,14 +1,43 @@
+// The home-screen menu is configured at runtime by the device (the modder's phone
+// editor), not stored in main.ftu. This mirrors the user's editor screenshot.
+const PAGES = {
+  "1": [
+    ["My BMW", "home_icon_carinfo"],
+    ["Navigation", "home_icon_zlink"],
+    ["Connected Drive", "home_icon_carlife"],
+    ["Dash Board", "home_icon_dashboard"],
+  ],
+  "2": [
+    ["Media", "carlife"],
+    ["EQ", "home_sound"],
+    ["Style", "home_bg"],
+    ["Settings", "home_icon_dvr"],
+  ],
+};
+const SUBMENUS = {
+  navigation: [["Android Auto", "home_icon_androidauto"], ["Carplay", "home_icon_wiredcarplay"], ["Back", "home_icon_hicar"]],
+  connecteddrive: [["Bluetooth", "home_icon_bluetooth"], ["Miracast", "home_icon_miracast"], ["Airplay", "home_icon_airplay"], ["Back", "home_icon_hicar"]],
+  media: [["Music", "za_home_icon_music"], ["Video", "home_icon_hidvideo"], ["Back", "home_icon_hicar"]],
+};
+const TILE_X0 = 177, TILE_PITCH = 430, TILE_Y = 120, TILE_W = 425, TILE_H = 580;
+
 const stage = document.getElementById("stage");
 let layout = null, tr = {}, assetHash = "";
+const state = { mode: "day", page: "1", selected: -1, lang: "en_US" };
 
-const state = { mode: "day", proj: "proje", market: "global", tab: "", lang: "en_US" };
-for (const id of ["mode", "proj", "market", "tab", "lang"]) {
-  document.getElementById(id).addEventListener("change", (e) => {
+for (const id of ["mode", "page", "lang"]) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  el.addEventListener("change", (e) => {
     state[id] = e.target.value;
     if (id === "lang") loadTranslations().then(paint);
     else paint();
   });
 }
+document.getElementById("tab").addEventListener("change", (e) => {
+  state.selected = Number(e.target.value);
+  paint();
+});
 
 function fitStage() {
   const wrap = document.getElementById("stagewrap");
@@ -23,103 +52,81 @@ function txt(v) {
   return v.startsWith("@") ? (tr[v.slice(1)] ?? v) : v;
 }
 function colour(n) {
-  if (typeof n !== "number") return "#fff";
-  return "#" + (n & 0xffffff).toString(16).padStart(6, "0");
-}
-// alignment int -> flex. Bits (best-effort): 1=left 2=right 4=hcenter 8=top 16=bottom 32=vcenter.
-function flexAlign(a) {
-  const h = a & 4 ? "center" : a & 2 ? "flex-end" : a & 1 ? "flex-start" : "center";
-  const v = a & 32 ? "center" : a & 16 ? "flex-end" : a & 8 ? "flex-start" : "flex-end";
-  return { justifyContent: h, alignItems: v };
+  return typeof n === "number" ? "#" + (n & 0xffffff).toString(16).padStart(6, "0") : "#fff";
 }
 
-// The layout marks nearly everything visible:false; libzkgui shows things at runtime.
-// We re-create the home screen: the background window, the top bar, and one of the four
-// bwm tab carousels chosen by the CarPlay/market controls.
-function bwmBase() {
-  return "bwm" + (state.market === "china" ? "China" : "") +
-    (state.proj === "noproje" ? "NoProje" : "");
-}
-function forceShown() {
-  return new Set(["HomeBgWindow", "headWindow", bwmBase() + "ScrollWindow", bwmBase() + "Window"]);
-}
-
-function collectButtons(node, out) {
-  for (const [k, v] of Object.entries(node)) {
-    if (k.startsWith("button__") && v && typeof v === "object") out.push(v);
-    if (v && typeof v === "object") collectButtons(v, out);
-  }
-}
-
-function renderNode(node, parentEl, key, force) {
-  const shown = force;
-  if (node.visible === false && !shown.has(node.caption)) return;
-
+// Render the top bar straight from main.ftu's headWindow (force it visible).
+function renderFtuNode(node, parent, key, force) {
+  if (node.visible === false && !force.has(node.caption)) return;
   const el = document.createElement("div");
   el.className = "node";
-  const pos = node.position || {};
-  Object.assign(el.style, {
-    left: (pos.left || 0) + "px", top: (pos.top || 0) + "px",
-    width: (pos.width || 0) + "px", height: (pos.height || 0) + "px",
-  });
-  let pic = node.backgroundPic;
-  if (key.startsWith("button__") && node.picTab) {
-    const selected = node.caption && node.caption === state.tab;
-    pic = selected ? (node.picTab.pic1 || node.picTab.pic0) : node.picTab.pic0;
-  }
+  const p = node.position || {};
+  Object.assign(el.style, { left: (p.left || 0) + "px", top: (p.top || 0) + "px", width: (p.width || 0) + "px", height: (p.height || 0) + "px" });
+  const pic = node.backgroundPic || (node.picTab && node.picTab.pic0);
   if (pic) el.style.backgroundImage = `url(/ui/${String(pic).replace(/^\//, "")})`;
-
   const label = txt(node.text);
   if (label) {
     const s = document.createElement("span");
     s.className = "label";
     s.textContent = label;
-    s.style.fontSize = (node.fontSize || 24) + "px";
+    s.style.fontSize = (node.fontSize || 22) + "px";
     s.style.color = colour(node.colorTab && node.colorTab.color0);
-    Object.assign(el.style, flexAlign(node.alignment || 0));
+    s.style.alignSelf = "center";
     el.appendChild(s);
   }
-  parentEl.appendChild(el);
+  parent.appendChild(el);
   for (const [k, v] of Object.entries(node)) {
-    if (v && typeof v === "object" && /__\d+$/.test(k)) renderNode(v, el, k, shown);
+    if (v && typeof v === "object" && /__\d+$/.test(k)) renderFtuNode(v, el, k, force);
   }
+}
+
+function tile(label, art, selected, x) {
+  const el = document.createElement("div");
+  el.className = "node tile";
+  Object.assign(el.style, { left: x + "px", top: TILE_Y + "px", width: TILE_W + "px", height: TILE_H + "px" });
+  const v = selected ? "s" : "n";
+  el.style.backgroundImage = `url(/ui/HomePage/${art}_${v}.png), url(/ui/HomePage/${art}.png)`;
+  const s = document.createElement("span");
+  s.className = "label";
+  s.textContent = label;
+  s.style.cssText = "position:absolute;left:24px;top:18px;font-size:30px;color:#ececec";
+  el.appendChild(s);
+  stage.appendChild(el);
 }
 
 function paint() {
   if (!layout) return;
   stage.innerHTML = "";
   stage.classList.toggle("night", state.mode === "night");
-  const force = forceShown();
-  const wantScroll = bwmBase() + "ScrollWindow";
 
   for (const [k, v] of Object.entries(layout)) {
-    if (!v || typeof v !== "object" || !/__\d+$/.test(k)) continue;
-    if (v.caption === "HomeBgWindow") { renderNode(v, stage, k, force); continue; }
-    if (/^scrollwindow__/.test(k)) {
-      if (v.caption === wantScroll) renderNode(v, stage, k, force);
-      continue;
+    if (v && typeof v === "object" && v.caption === "HomeBgWindow") {
+      for (const [kk, vv] of Object.entries(v)) {
+        if (vv && typeof vv === "object" && vv.caption === "headWindow") {
+          renderFtuNode(vv, stage, kk, new Set(["headWindow"]));
+        }
+      }
     }
-    // slidewindows, MenuWindow, linkTipsWindow, homeMenuListView belong to other screens
   }
+
+  const tiles = PAGES[state.page] || PAGES["1"];
+  tiles.forEach(([label, art], i) => tile(label, art, state.selected === i, TILE_X0 + i * TILE_PITCH));
+
   fitStage();
   document.getElementById("status").textContent =
-    `${bwmBase()} · ${Object.keys(layout).length} top nodes · assets ${assetHash.slice(0, 6)}`;
+    `page ${state.page} · assets ${assetHash.slice(0, 6)}`;
 }
 
 function populateTabs() {
   const sel = document.getElementById("tab");
-  const btns = [];
-  collectButtons(layout, btns);
-  const caps = [...new Set(btns.map((b) => b.caption).filter(Boolean))].sort();
-  const prev = state.tab;
-  sel.innerHTML = '<option value="">(none)</option>' +
-    caps.map((c) => `<option${c === prev ? " selected" : ""}>${c}</option>`).join("");
+  const tiles = PAGES[state.page] || PAGES["1"];
+  sel.innerHTML = '<option value="-1">(none)</option>' +
+    tiles.map(([l], i) => `<option value="${i}">${l}</option>`).join("");
 }
 
 async function loadTranslations() {
-  try {
-    tr = await (await fetch(`/api/translations?lang=${state.lang}`)).json();
-  } catch { tr = {}; }
+  try { tr = await (await fetch(`/api/translations?lang=${state.lang}`)).json(); }
+  catch { tr = {}; }
 }
 
 async function poll() {
@@ -129,11 +136,10 @@ async function poll() {
       fetch("/api/assets-manifest").then((r) => r.json()),
     ]);
     const h = JSON.stringify(man);
-    const layChanged = JSON.stringify(lay) !== JSON.stringify(layout);
-    if (layChanged || h !== assetHash) {
+    if (JSON.stringify(lay) !== JSON.stringify(layout) || h !== assetHash) {
       layout = lay;
       assetHash = h;
-      if (layChanged) populateTabs();
+      populateTabs();
       paint();
     }
   } catch {

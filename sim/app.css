@@ -11,6 +11,7 @@ body { margin: 0; font: 13px system-ui, sans-serif; background: #1b1b1f; color: 
   background-size: 100% 100%; background-repeat: no-repeat; display: flex;
 }
 #stage .node .label { width: 100%; white-space: pre; }
+#stage .tile { background-size: 100% 100%, 100% 100%; }
 #stage.night::after {
   content: ""; position: absolute; inset: 0; background: #000; opacity: .55; pointer-events: none;
 }
