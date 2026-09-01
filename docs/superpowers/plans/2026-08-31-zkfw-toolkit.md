@@ -1837,7 +1837,17 @@ All consistent.
 
 **Plan complete and saved to `docs/superpowers/plans/2026-08-31-zkfw-toolkit.md`.**
 
-The next plan (`2026-09-DD-simulator-and-mods.md`, to be written after this one lands)
-covers the home-screen simulator, the car-tab image swap (change #1), and the day/night
-`libzkgui.so` patch (change #2). It depends on `zkfw unpack`/`pack`/`verify` and
-`ftu decode` from this plan.
+## Execution status — COMPLETE (2026-09-01)
+
+All tasks implemented on branch `zkfw-toolkit-and-mods`; **34 tests pass**
+(`pytest -m "not slow"` for a ~90 s loop, full suite ~3.5 min). Key outcomes:
+
+- `zkfw unpack` / `pack` / `verify` and `zkfw ftu decode` / `encode` all work on the
+  CLI (`python -m zkfw ...`) against all three real images (ORIG, UI, 2024-11-07).
+- Repack is structurally and size-wise ≈ the vendor: fragments, whole-file dedup,
+  flags `0xC0`, restored blanked superblock prefix, header CRC32, 4 KB pad — UI repack
+  is 21,299,200 B vs the vendor's 21,307,392 B.
+- `.ftu` re-encode is **byte-identical** to the vendor for all 117 files.
+
+The next plan (`2026-09-01-simulator-and-mods.md`) covers the home-screen simulator,
+the car-tab image swap (change #1), and the day/night `libzkgui.so` patch (change #2).
