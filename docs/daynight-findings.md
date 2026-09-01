@@ -73,6 +73,37 @@ rejected canbus-FW mod almost certainly failed on one of those two fields.
   old-version co-processor FW is available (OTA link dead). The vendor may supply newer
   FW if asked.
 
+## 4b. Co-processor RE progress (Option A, started 2026-09-01)
+
+**`can_tk668_bmw.mce` is confirmed to be the right firmware.** Its strings:
+`Ill_Status is change=%0x!`, `Door is change`, `Key is change`, `AC=ON/AC=OFF`,
+`Acc_Status`, `Brake_Status`, `Safety_belt`, `ShengyuYouLiang` (fuel), `Temperature_Out`,
+`Water_temperature`, `@can2 reset start!`, version `BM42510`.
+
+Decoded so far:
+- **Chip:** STM32F1-family, Cortex-M3, Thumb-2, load `0x08000000`, SP `0x20002fe8`,
+  reset `0x08002169`. FLASH_ACR `0x40021000`, CAN1 `0x40006400`, CAN2 `0x40006800`
+  (BMW K-CAN is on **CAN2** — "@can2 reset").
+- **CAN RX helper @ `0x08003202`:** reads `RIxR >> 21` → standard ID, plus IDE/RTR/DLC
+  and 8 data bytes, into a message struct (`+0`=id, `+9`=rtr, `+0xa`=dlc, `+0xb..0x12`=
+  data[0..7]). Filters appear to be broad/pass-all; dispatch by ID is in software.
+- **CAN filter config** uses the STM32 16-bit scale (`ID << 5`): confirmed IDs
+  `0x130` (terminal/ignition) and `0x2FC` (doors) are present in that form.
+
+**Blockers before a patch can be written:**
+1. **CAN IDs `0x202` / `0x32E` do not appear as constants anywhere in this image** —
+   not as `movw`, not as a `.word` literal, not in `<<5`/`<<21` filter form. Either the
+   ID→signal dispatch table is elsewhere (not yet located), or **this 2024-10-31 build
+   predates the `0x202` day/night logic** (the user's device runs a newer OTA'd can FW
+   that isn't in the zip and the OTA link is dead).
+2. **Version gate:** the `.mce` version field `@0x54` is `0x14` (20). If the running app
+   image requires a can-FW version > 20, a patched *old* build is rejected regardless of
+   content — this is exactly the rejection the user hit before.
+
+**To proceed with Option A we need the CURRENT `can_tk668_bmw.mce` off the device**
+(e.g. from `/mnt/extsd`, a prior USB-update file, or a fresh vendor copy). Without it the
+RE is against a build that may not contain the logic and may not re-upload.
+
 ## 5. Options
 
 ### A — patch the co-processor firmware
