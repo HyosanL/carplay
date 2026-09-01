@@ -9,7 +9,9 @@ round-tripping the two reference firmware images with zero file-content changes.
 > **Deviations from the pre-written code blocks (applied during execution, after the
 > user reported a past hand-modified image was rejected by the updater):**
 > 1. `squashfs_write.build_squashfs` uses **fragments** (packs whole small files and
->    sub-block tails into shared blocks) so the layout mirrors the vendor images.
+>    sub-block tails into shared blocks) and **deduplicates identical files** (the
+>    community build has ~4.6 MB of duplicates, e.g. all six `bg/bgN.png`), so the
+>    repack lands within ~0.1 % of the vendor's own payload size.
 > 2. `image.unpack` records the vendor's blanked 16-byte superblock prefix in
 >    `.zkfw-meta.json` (`blanked_prefix`); `image.pack`/`verify` restore it so the
 >    output carries no visible `hsqs` magic, exactly like the shipped builds.

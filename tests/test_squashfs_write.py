@@ -87,6 +87,18 @@ def test_orig_repack_matches_vendor_structure(orig_img, tmp_path):
     assert bsb.comp_id == 4 and bsb.block_log == 17 and bsb.version == (4, 0)
     assert bsb.frag_count > 0                          # vendor fragments -> we fragment
     assert bsb.inode_table < bsb.dir_table < bsb.frag_table < bsb.export_table < bsb.id_table
-    # must fit the flash partition; the known-good UI image (21_307_392 B payload)
-    # uploaded fine, so stay safely under that even at the fastest xz preset.
+    # with dedup + fragments the repack lands close to the vendor's own payload_len
+    # (19_329_024) and always well under the known-good UI size.
     assert len(built) < 21_307_392
+
+
+def test_deduplicates_identical_files():
+    shared = b"A" * 250_000  # > frag block but a partial second block -> block+tail
+    files = {"/a.bin": shared, "/b.bin": shared, "/c.bin": shared, "/uniq.bin": b"B" * 250_000}
+    built = sw.build_squashfs(set(), files, mod_time=1)
+    # 3 copies of `shared` + 1 unique ~= 2 distinct payloads, not 4
+    two = sw.build_squashfs(set(), {"/x.bin": shared, "/uniq.bin": b"B" * 250_000}, mod_time=1)
+    assert abs(len(built) - len(two)) < 4096  # only inode/dir overhead differs
+    bsb = sr.parse_superblock(built)
+    got = {e.path: sr.read_file(built, bsb, e) for e in sr.read_image(built, bsb) if not e.is_dir}
+    assert got == files

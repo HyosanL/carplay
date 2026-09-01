@@ -8,6 +8,7 @@ data / inode / dir / fragment / export / id, and superblock flags 0xC0
 """
 from __future__ import annotations
 
+import hashlib
 import lzma
 import os
 import struct
@@ -97,10 +98,16 @@ def build_squashfs(dirs: set[str], files: dict[str, bytes], mod_time: int) -> by
 
     # (blocks_start, [block size words], frag_idx, block_off, fsize)
     layout: dict[str, tuple[int, list[int], int, int, int]] = {}
+    seen: dict[bytes, tuple[int, list[int], int, int, int]] = {}  # dedup identical files
     for path in order:
         if path not in files:
             continue
         content = files[path]
+        digest = hashlib.sha256(content).digest()
+        hit = seen.get(digest)
+        if hit is not None:
+            layout[path] = hit
+            continue
         nwhole = len(content) // _BLOCK
         blocks_start = len(out)
         sizes = [_emit_block(out, content[i * _BLOCK:(i + 1) * _BLOCK]) for i in range(nwhole)]
@@ -109,7 +116,7 @@ def build_squashfs(dirs: set[str], files: dict[str, bytes], mod_time: int) -> by
             frag_idx, block_off = frag_add(tail)
         else:
             frag_idx, block_off = 0xFFFFFFFF, 0
-        layout[path] = (blocks_start, sizes, frag_idx, block_off, len(content))
+        layout[path] = seen[digest] = (blocks_start, sizes, frag_idx, block_off, len(content))
     frag_flush()
 
     # ---- inode table (files first, then dirs bottom-up) + directory table ----
