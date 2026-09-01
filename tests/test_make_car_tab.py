@@ -26,9 +26,10 @@ def test_selected_variant_is_brighter(tmp_path):
 def test_theme_frame_and_accent_line_present(tmp_path):
     n, _ = make_car_tab.build(CAR, tmp_path)
     im = Image.open(n).convert("RGB")
-    # ~2 px blue-grey card border
-    assert im.getpixel((1, 300))[2] > im.getpixel((1, 300))[0] >= 40   # bluish, not black
-    assert max(im.getpixel((20, 300))) < 12                            # interior is black
+    # ~2 px blue-grey card border, bluish and clearly lighter than the interior
+    edge = im.getpixel((1, 300))
+    assert edge[2] > edge[0] >= 40
+    assert sum(edge) > sum(im.getpixel((60, 40))) + 60   # far brighter than the top interior
     # bright horizontal accent line near y=112
     row_lum = [sum(im.getpixel((x, 112))) / 3 for x in range(30, 395)]
     above = [sum(im.getpixel((x, 90))) / 3 for x in range(30, 395)]

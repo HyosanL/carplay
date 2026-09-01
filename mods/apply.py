@@ -50,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     cs.add_argument("src_img")
     cs.add_argument("out_img")
     cs.add_argument("--car", default="references/car reference.jpg")
-    cs.add_argument("--caption", default=None)
+    cs.add_argument("--caption", default="1 Series",
+                    help='model name baked at the bottom like the stock tile; "" for none')
     cs.add_argument("--keep-plate", action="store_true", help="do not blur the plate")
     args = ap.parse_args(argv)
     if args.cmd == "car-swap":

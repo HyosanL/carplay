@@ -52,9 +52,22 @@ def _to_graphite(img: Image.Image) -> Image.Image:
     return Image.merge("RGB", (r, g, b))
 
 
-def _crush_black(img: Image.Image, floor: int = 30) -> Image.Image:
+def _crush_black(img: Image.Image, floor: int = 46) -> Image.Image:
+    """Kill the real-world background (parking-lot floor, stray coloured light) so only
+    the lit car and its glow survive — like the clean studio render."""
     lut = [0] * floor + [round((v - floor) * 255 / (255 - floor)) for v in range(floor, 256)]
     return img.point(lut * 3)
+
+
+def _studio_backdrop() -> Image.Image:
+    """A dark graphite gradient (bright-ish low-centre → black) that stands in for the
+    seamless studio background of the stock tile."""
+    bg = Image.new("RGB", (W, H), (0, 0, 0))
+    pool = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(pool).ellipse([-60, 250, W + 60, 560], fill=42)
+    pool = pool.filter(ImageFilter.GaussianBlur(90))
+    grey = Image.new("RGB", (W, H), (24, 26, 30))
+    return Image.composite(grey, bg, pool)
 
 
 def _feather(img: Image.Image, edge: int = 60) -> Image.Image:
@@ -86,19 +99,19 @@ def _compose(car_jpg: Path, caption: str | None, blur_plate: bool) -> Image.Imag
 
     car = _crush_black(_to_graphite(car))
 
-    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 255))
-
-    # soft radial glow behind where the car sits (matches the stock render's light pool)
-    glow = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(glow).ellipse([20, 300, W - 20, 540], fill=70)
-    glow = glow.filter(ImageFilter.GaussianBlur(70))
-    canvas.alpha_composite(Image.merge("RGBA", (glow, glow, glow, glow)))
+    canvas = _studio_backdrop().convert("RGBA")
 
     band_w = W - 2
     scale = band_w / car.width
     car = car.resize((band_w, max(1, round(car.height * scale))), Image.LANCZOS)
     car = _feather(car)
     cy = CAR_TOP + (CAR_BOTTOM - CAR_TOP - car.height) // 2
+
+    # faint mirrored reflection on the "floor", like the stock render
+    refl = car.transpose(Image.FLIP_TOP_BOTTOM)
+    ra = refl.getchannel("A").point(lambda v: v // 6)
+    refl.putalpha(ra)
+    canvas.alpha_composite(refl, (1, cy + car.height - 8))
     canvas.alpha_composite(car, (1, cy))
 
     d = ImageDraw.Draw(canvas)
