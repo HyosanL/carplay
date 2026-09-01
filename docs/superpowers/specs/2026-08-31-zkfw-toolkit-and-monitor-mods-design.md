@@ -418,9 +418,10 @@ shows the new path reaches the setter and the old path is bypassed; documented r
 | R4 | day/night threshold wrong in practice | `zkfw tune-daynight` for quick iteration; hysteresis + debounce built in |
 | R5 | other 1920×720 `main_*.ftu` variants or skins reference different car art | audit during change #1; documented as out of scope if a different resolution/skin is selected on the device |
 
-## 8. Open questions for spec review
+## 8. Decisions (resolved during spec review)
 
-* Repo name / package name: `zkfw` assumed — OK?
-* Should the car tab keep a small caption (e.g. "4 Series Gran Coupé" replaced with
-  nothing vs. a user-chosen string)? Current plan: no text.
-* Initial day/night thresholds (`T_low=2`, `T_high=4`) — acceptable starting point?
+* Package / repo name: **`zkfw`**.
+* New car tab: **no baked text** at all. The `@car_menu` ("Original Car") layout caption
+  still renders over it. `make_car_tab.py` `--caption` stays available but unused.
+* Initial day/night thresholds: **`T_low = 2`, `T_high = 4`, `K = 3`** — night when
+  `0x32E` byte[0] ≤ 2, day when ≥ 4; tune on the road via `zkfw tune-daynight`.
