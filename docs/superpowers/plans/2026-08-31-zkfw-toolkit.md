@@ -1758,12 +1758,13 @@ Format details and the full design rationale:
 
 ## Notes / caveats
 
-- The rebuilt SquashFS uses no fragments, so the image is ~5% larger than the
-  vendor's. This is spec-valid; the device reads it via its normal update path.
+- The rebuilt image mirrors the vendor's structure (fragments, flags 0xC0, section
+  order) and restores the source's blanked superblock prefix, so it is
+  byte-conventional with builds the device already accepted.
 - **Flashing is at your own risk.** Keep `references/Original Version 260309.img`
   as a recovery image; the box is USB-recoverable.
-- `.ftu` re-encode reuses two opaque header fields from a template file and is not
-  guaranteed byte-identical to the vendor's (the payload still decodes correctly).
+- `.ftu` re-encode is byte-identical to the vendor's for unchanged content
+  (Python zlib level 6 matches their compressor; verified across all 117 files).
 ```
 
 - [ ] **Step 8: Run the whole suite**
@@ -1787,16 +1788,16 @@ git commit -m "feat: best-effort .ftu encode + README"
 
 | Spec item | Task |
 |---|---|
-| §3.2 `container.py` parse/build, CRC, pad, const table | Task 1 |
-| §3.3 superblock repair + SquashFS read; PySquashfsImage cross-check | Tasks 3 |
-| §3.4 minimal SquashFS writer; read→write→read oracle | Task 5 |
-| §3.4 "no fragments" simplification | Global Constraints + Task 5 |
-| §3.5 `.ftu` decode; all 117 round-trip | Task 7 (decode), Task 8 (encode gate) |
-| §3.5 `.ftu` header fields 0x12 / region carried via template | Task 8 |
-| §3.6 CLI `unpack` / `pack` / `ftu decode|encode` / `verify` | Tasks 4, 6, 7, 8 |
+| §3.2 `container.py` parse/build, CRC, pad, const table | Task 1 ✅ |
+| §3.3 superblock repair + SquashFS read; PySquashfsImage cross-check | Task 3 ✅ (+id table, table cache, 3rd-image test) |
+| §3.4 SquashFS writer; read→write→read oracle | Task 5 ✅ (with fragments, not "no fragments") |
+| vendor-structural repack + blanked-prefix restore (user requirement) | Tasks 4, 5, 6 ✅ |
+| §3.5 `.ftu` decode; all 117 round-trip | Task 7 ✅ |
+| §3.5 `.ftu` header fields 0x12 / region | Task 7 — fully reproduced; **byte-identical** for all 117 |
+| §3.6 CLI `unpack` / `pack` / `ftu decode|encode` / `verify` | Tasks 4, 6, 7 ✅ |
 | §3.6 `tune-daynight` | **Deferred** — belongs to the day/night plan, not this one |
-| §3.7 errors: bad magic/CRC, `.ftu` mismatch, `pack` refuses bad trees | Tasks 1, 6, 8 |
-| §6 testing: container, 117 `.ftu` ×, reader==ref, writer→reader==ref, `verify` both images | Tasks 1–8 |
+| §3.7 errors: bad magic/CRC, `.ftu` mismatch, `pack` refuses bad trees | Tasks 1, 6, 7 ✅ |
+| §6 testing: container, 117 `.ftu` ×, reader==ref, writer→reader==ref, `verify` both images | Tasks 1–7 ✅ (26 tests) |
 
 Gaps: `zkfw metablock` is an internal module the spec folds into 3.3/3.4 — covered by
 Task 2. `tune-daynight` is intentionally out of scope for this plan (no `libzkgui.so`
