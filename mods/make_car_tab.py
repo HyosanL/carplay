@@ -24,9 +24,9 @@ ACCENT = (122, 128, 135)      # #7A8087
 
 # Fraction of the source image to keep (left, top, right, bottom). Tuned for
 # references/car reference.jpg (car bbox ~x0.11-0.83, y0.40-0.77).
-CROP = (0.085, 0.37, 0.865, 0.795)
+CROP = (0.10, 0.38, 0.85, 0.78)
 # Car band inside the 425x620 canvas.
-CAR_TOP, CAR_BOTTOM = 232, 500
+CAR_TOP, CAR_BOTTOM = 205, 470
 # Licence-plate box within the cropped image (fraction), blurred for privacy.
 PLATE = (0.17, 0.55, 0.42, 0.72)
 
@@ -94,12 +94,12 @@ def _compose(car_jpg: Path, caption: str | None, blur_plate: bool) -> Image.Imag
     glow = glow.filter(ImageFilter.GaussianBlur(70))
     canvas.alpha_composite(Image.merge("RGBA", (glow, glow, glow, glow)))
 
-    band_w = W - 8
+    band_w = W - 2
     scale = band_w / car.width
     car = car.resize((band_w, max(1, round(car.height * scale))), Image.LANCZOS)
     car = _feather(car)
     cy = CAR_TOP + (CAR_BOTTOM - CAR_TOP - car.height) // 2
-    canvas.alpha_composite(car, (4, cy))
+    canvas.alpha_composite(car, (1, cy))
 
     d = ImageDraw.Draw(canvas)
     d.rectangle([0, 0, W - 1, H - 1], outline=FRAME, width=2)
