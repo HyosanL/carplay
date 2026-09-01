@@ -197,6 +197,51 @@ Cortex-M RE effort on an old build that may fail the version gate. **A serial ca
 worth ~an evening of RE.** Recommend: grab the `/dev/ttyS1` log; run Option C (vendor)
 in parallel.
 
+## 4d. mcuUpdate has no CAN hardware — confirmed, and can_tk668 re-scanned exhaustively
+
+User confirmed from memory: **can_tk668 computes the 0/1 illumination bit and sends it
+out already-decided** — matches the code (`mcuUpdate` only ever copies
+`raw[0x20001b44+5]` verbatim, no computation). So the only place to change the CAN
+source is **`can_tk668_bmw.mce`**; `mcuUpdate` cannot be the patch target (it has no
+`0x40006400`/`0x40006800` CAN-peripheral reference anywhere — verified again).
+
+Re-scanned `can_tk668` exhaustively for where that bit is computed:
+
+- **Peripherals used:** CAN1 (`0x40006400`, internal bus) + CAN2 (`0x40006800`,
+  external K-CAN, "@can2 reset") + USART1/2/3 + UART4 + GPIOA/B/C + DAC. So it *can*
+  talk to `mcuUpdate` over UART — the earlier "no USART" read was wrong (bad scan).
+- **The CAN1-side frame processor (`0x08000350`, ~0x500 bytes) is a CAN1⇄CAN2
+  bridge with ISO-TP-style multi-frame reassembly** (nibble tags `0x10`/`0x20` = PCI
+  first/consecutive-frame bytes), forwarding frames wholesale between the two buses
+  based on a session-direction flag (`[0x20000007] == 0x32`). It is **not** a
+  per-signal decoder.
+- **Every CAN ID referenced anywhere in the 78 KB image** (via `movw`, `.word` literal
+  pool, `<<5`/`<<21` filter encodings, and a full-image `cmp r,#imm` sweep):
+  `0x130, 0x1A0, 0x1B4, 0x1B8, 0x1C2, 0x1D6, 0x1F6, 0x264, 0x267, 0x273, 0x2FC, 0x438`.
+  **`0x202` and `0x32E` are absent from all of these.**
+
+**Conclusion: the 2024-10-31 `can_tk668_bmw.mce` does not contain the
+headlight→illumination decode at all.** It is a CAN gateway/bridge build; the
+"`Ill_Status is change`" strings are leftover from a decoder that is either compiled
+out here or only exists in a newer build (pushed via the now-dead OTA link). This is
+not "I couldn't find it" — the ID space was searched exhaustively across the whole
+image with four independent techniques.
+
+### What this changes
+
+Modifying existing 0x202 logic is off the table for this firmware — there is none to
+modify. The remaining paths:
+
+- **C (vendor)** — ask for a current `can_tk668_bmw.mce`/OTA package. Now the clearly
+  preferred option: it also solves the version-gate risk in one step.
+- **A′ (write new logic from scratch)** — add a small handler in the code cave that
+  listens for K-CAN `0x32E` on CAN2, thresholds `byte[0]`, and sends the result to
+  `mcuUpdate` in whatever format its illumination update expects. This is *more* work
+  than patching existing logic (nothing to reuse) and still needs the
+  can_tk668→mcuUpdate wire format, which is unconfirmed. A `/dev/ttyS1` capture doesn't
+  help here (that's mcuUpdate→SoC); what would help is a capture/trace of the
+  **internal UART between can_tk668 and mcuUpdate**, if that's physically accessible.
+
 ## 5. Options
 
 ### A — patch the co-processor firmware
