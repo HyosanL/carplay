@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ZKSW monitor — home screen</title>
+<link rel="stylesheet" href="/app.css">
+<div id="app">
+  <div id="stagewrap"><div id="stage"></div></div>
+  <aside id="controls">
+    <h1>home screen</h1>
+    <label>mode
+      <select id="mode">
+        <option value="day">day</option>
+        <option value="night">night (dim)</option>
+      </select>
+    </label>
+    <label>CarPlay
+      <select id="proj">
+        <option value="proje">connected</option>
+        <option value="noproje">not connected</option>
+      </select>
+    </label>
+    <label>market
+      <select id="market">
+        <option value="global">global</option>
+        <option value="china">china</option>
+      </select>
+    </label>
+    <label>selected tab
+      <select id="tab"></select>
+    </label>
+    <label>language
+      <select id="lang"></select>
+    </label>
+    <p id="status"></p>
+  </aside>
+</div>
+<script src="/app.js"></script>

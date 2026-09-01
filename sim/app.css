@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px system-ui, sans-serif; background: #1b1b1f; color: #ddd; }
+#app { display: flex; height: 100vh; }
+#stagewrap { flex: 1; display: grid; place-items: center; overflow: auto; padding: 16px; }
+#stage {
+  position: relative; width: 1920px; height: 720px; background: #000;
+  transform-origin: top left; overflow: hidden; box-shadow: 0 0 0 1px #333;
+}
+#stage .node {
+  position: absolute; overflow: hidden;
+  background-size: 100% 100%; background-repeat: no-repeat; display: flex;
+}
+#stage .node .label { width: 100%; white-space: pre; }
+#stage.night::after {
+  content: ""; position: absolute; inset: 0; background: #000; opacity: .55; pointer-events: none;
+}
+#controls {
+  width: 240px; padding: 16px; background: #26262b;
+  display: flex; flex-direction: column; gap: 12px;
+}
+#controls h1 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; opacity: .6; margin: 0; }
+#controls label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; text-transform: uppercase; opacity: .7; }
+#controls select { font: inherit; padding: 4px; background: #1b1b1f; color: #ddd; border: 1px solid #444; }
+#status { font-size: 11px; opacity: .5; margin-top: auto; }
