@@ -100,9 +100,54 @@ Decoded so far:
    image requires a can-FW version > 20, a patched *old* build is rejected regardless of
    content — this is exactly the rejection the user hit before.
 
-**To proceed with Option A we need the CURRENT `can_tk668_bmw.mce` off the device**
-(e.g. from `/mnt/extsd`, a prior USB-update file, or a fresh vendor copy). Without it the
-RE is against a build that may not contain the logic and may not re-upload.
+**No current firmware is available** (ADB shows nothing saved on the box; OTA dead) — so
+the RE is against the 2024-10-31 build.
+
+### What the 2024-10-31 `can_tk668_bmw.mce` actually is
+
+Mapped the full CAN pipeline (STM32F1, Thumb-2, load 0x08000000):
+
+```
+CAN1_RX0 ISR 0x08000308 ─┐
+CAN2_RX0 ISR 0x08000308 ─┤ read frame -> struct   (helper 0x08003202)
+                          │   CAN1 frame -> 0x200001d8, ready flag 0x20000000
+                          │   CAN2 frame -> 0x200001ec, ready flag 0x20000001
+poller 0x08002de0 ────────┘
+   flag 0x20000000 -> fn 0x08000350   "CAN1 frame processor"
+   flag 0x20000001 -> fn 0x0800198c   (only handles ID 0x273: a handshake)
+fn 0x08000350  = a CAN GATEWAY: inspects IDs 0x267 / 0x264 / 0x1D6 / 0x1B8 and their
+                 data bytes, forwards selected frames between buses via TX helper
+                 0x08003fd0 / 0x080032e8.
+```
+
+**This build is primarily a CAN bus-bridge.** The signal-decode debug strings
+(`Ill_Status is change=%0x!`, `Door…`, `AC=ON`…) are present in `.rodata` but **have no
+code references** — the logging (and possibly the decode) is compiled out or lives in
+the other processor. IDs `0x202` / `0x32E` are genuinely absent.
+
+### Where the day/night decision most likely is
+
+`libzkgui.so` receives it as serial type **`0x8d` byte `0xa`** on `/dev/ttyS1`. That
+serial framing is produced by the **main MCU (`mcuUpdate_tk1130_05.mce`)**, which digests
+data from `can_tk668` over an internal link. So the headlight-vs-ambient logic is likely
+in `mcuUpdate` (also STM32F1, also has the same debug strings — not yet disassembled),
+**or** in the newer `can_tk668` build we don't have.
+
+### What would make this tractable (in rough order of value)
+
+1. **A `/dev/ttyS1` capture** driving into and out of a tunnel — pins down the exact
+   message + byte carrying day/night and confirms whether raw CAN or digested data
+   crosses to the SoC. (~1 evening of RE saved.)
+2. **A capture of the internal MCU↔can_tk668 link** — shows what `can_tk668` forwards.
+3. Disassemble `mcuUpdate_tk1130_05.mce`'s serial-frame builder (find where type `0x8d`
+   is emitted) and trace back — doable but slow without (1).
+
+### Honest assessment
+
+Option A is a **multi-session Cortex-M RE project** across two ~75 KB stripped
+firmwares, against an old build that may lack the logic and may fail the version gate.
+It is not a quick patch. Recommended: get capture (1) first, or run Option C (vendor) in
+parallel.
 
 ## 5. Options
 
