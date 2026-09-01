@@ -28,8 +28,10 @@ oracle, never imported by shipped code).
   ("ORIG"), `references/User Configurated Version(UI).img` ("UI").
 - ORIG facts (assert against these): container header length `0x23C` (572); payload
   length `19329024`; SquashFS `inode_count=983`, `block_size=131072`, `comp_id=4` (xz),
-  `block_log=17`, `flags=0xC0`, `id_count=1`, version `4.0`; 25 directories + 958 files;
-  every file `uid==gid==1000`; no symlinks or device nodes.
+  `block_log=17`, `flags=0xC0`, `id_count=1`, version `4.0`; **24 directories under root
+  plus the implicit root inode (25 dirs total, matching `inode_count = 24 + 958 + 1`)**;
+  every file `uid==gid==1000`; no symlinks or device nodes. `read_image` returns the
+  24 non-root dirs; `build_squashfs` takes the 24 non-root dirs and re-adds root.
 - SquashFS write: **no fragments**; every file = N whole blocks of 131072 bytes plus one
   short final block; `frag_index` per inode = `0xFFFFFFFF`; superblock
   `fragment_entry_count = 0`; xz via `lzma.compress(chunk, format=lzma.FORMAT_XZ,
@@ -523,7 +525,7 @@ def test_tree_shape(orig_payload, orig_sb):
     entries = sr.read_image(orig_payload, orig_sb)
     dirs = [e for e in entries if e.is_dir]
     files = [e for e in entries if not e.is_dir]
-    assert len(dirs) == 25
+    assert len(dirs) == 24  # root inode is not listed
     assert len(files) == 958
     assert all(e.uid == 1000 and e.gid == 1000 for e in entries)
     by_path = {e.path: e for e in entries}
@@ -665,6 +667,18 @@ def _read_dir_listing(meta: bytes, start: int, size: int):
             yield name, _start_block, offset, etype
 
 
+def _read_id_table(payload: bytes, sb: Superblock) -> list[int]:
+    if sb.id_count == 0:
+        return []
+    nptr = (sb.id_count * 4 + 8191) // 8192
+    ptrs = struct.unpack_from("<%dQ" % nptr, payload, sb.id_table)
+    ids: list[int] = []
+    for pt in ptrs:
+        mb, _ = read_metablock(payload, pt)
+        ids.extend(struct.unpack_from("<%dI" % (len(mb) // 4), mb, 0))
+    return ids[:sb.id_count]
+
+
 def _load_tables(payload: bytes, sb: Superblock):
     inode_meta, imap = read_meta_range(payload, sb.inode_table, sb.dir_table)
     dir_meta, dmap = read_meta_range(payload, sb.dir_table, sb.frag_table)
@@ -682,20 +696,27 @@ def _load_tables(payload: bytes, sb: Superblock):
 
 def read_image(payload: bytes, sb: Superblock) -> list[SquashEntry]:
     inode_meta, imap, dir_meta, dmap, _frags = _load_tables(payload, sb)
+    ids = _read_id_table(payload, sb)
+
+    def _id(idx: int) -> int:
+        # inode uid/gid fields are indices into the id table, not literal ids
+        return ids[idx] if idx < len(ids) else idx
+
     entries: list[SquashEntry] = []
 
     def walk(iblk: int, ioff: int, path: str) -> None:
         ino = _parse_inode(inode_meta, imap[iblk] + ioff)
+        uid, gid = _id(ino["uid"]), _id(ino["gid"])
         if ino["kind"] == "dir":
             if path:
-                entries.append(SquashEntry(path, True, ino["mode"] & 0o7777, ino["uid"],
-                                           ino["gid"], ino["mtime"], 0, ino))
+                entries.append(SquashEntry(path, True, ino["mode"], uid, gid,
+                                           ino["mtime"], 0, ino))
             base = dmap[ino["start_block"]] + ino["dir_offset"]
             for name, sblk, soff, _t in _read_dir_listing(dir_meta, base, ino["dir_size"]):
                 walk(sblk, soff, f"{path}/{name}")
         else:
-            entries.append(SquashEntry(path, False, ino["mode"] & 0o7777, ino["uid"],
-                                       ino["gid"], ino["mtime"], ino["fsize"], ino))
+            entries.append(SquashEntry(path, False, ino["mode"], uid, gid,
+                                       ino["mtime"], ino["fsize"], ino))
 
     rblk, roff = _ref(sb.root_ref)
     walk(rblk, roff, "")
@@ -1319,7 +1340,7 @@ def pack(in_dir: str | Path, img_path: str | Path, *, mod_time: int | None = Non
             files[rel] = p.read_bytes()
     mtime = int(time.time()) if mod_time is None else mod_time
     sqfs = sw.build_squashfs(dirs, files, mtime)
-    img = container.build(sqfs, inode_count=len(dirs) + len(files),
+    img = container.build(sqfs, inode_count=len(dirs) + len(files) + 1,  # +1: root inode
                           mod_time=mtime, block_size=meta["block_size"])
 
     want_files = {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}
