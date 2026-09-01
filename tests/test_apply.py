@@ -17,6 +17,26 @@ def _tree_hashes(root):
 
 
 @pytest.mark.slow
+def test_car_swap_files_with_supplied_pngs(tmp_path):
+    from PIL import Image
+
+    src = tmp_path / "src.img"
+    src.write_bytes((REFS / "User Configurated Version(UI).img").read_bytes())
+    n = tmp_path / "n.png"
+    Image.new("RGBA", (425, 620), (10, 20, 30, 255)).save(n)
+
+    out = tmp_path / "swap.img"
+    report = apply.car_swap_files(src, out, n_png=n)   # s auto-generated
+    assert set(report["changed"]) == {
+        "ui/HomePage/home_icon_carinfo_n.png",
+        "ui/HomePage/home_icon_carinfo_s.png",
+    }
+    after = tmp_path / "after"
+    image.unpack(out, after)
+    assert Image.open(after / "ui/HomePage/home_icon_carinfo_n.png").size == (425, 620)
+
+
+@pytest.mark.slow
 def test_car_swap_changes_only_the_two_pngs(tmp_path):
     src = tmp_path / "src.img"
     src.write_bytes((REFS / "User Configurated Version(UI).img").read_bytes())
