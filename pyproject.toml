@@ -20,3 +20,6 @@ include = ["zkfw*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: full-image round trips (minutes); skip with -m 'not slow'",
+]

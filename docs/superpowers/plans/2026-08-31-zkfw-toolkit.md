@@ -6,14 +6,33 @@
 monitor's `ZKSWEV` firmware `.img` files and `ZKSW` `.ftu` UI-layout files, verified by
 round-tripping the two reference firmware images with zero file-content changes.
 
+> **Deviations from the pre-written code blocks (applied during execution, after the
+> user reported a past hand-modified image was rejected by the updater):**
+> 1. `squashfs_write.build_squashfs` uses **fragments** (packs whole small files and
+>    sub-block tails into shared blocks) so the layout mirrors the vendor images.
+> 2. `image.unpack` records the vendor's blanked 16-byte superblock prefix in
+>    `.zkfw-meta.json` (`blanked_prefix`); `image.pack`/`verify` restore it so the
+>    output carries no visible `hsqs` magic, exactly like the shipped builds.
+> 3. `image.pack` sets the container `inode_count = len(dirs) + len(files) + 1`
+>    (the `+1` is the implicit root inode; `read_image` returns 24 non-root dirs).
+> 4. `squashfs_read` resolves inode `uid`/`gid` through the id table and caches the
+>    decompressed metadata tables (one-entry cache) so per-file reads stay O(1).
+> 5. xz effort is `ZKFW_XZ_PRESET` (default `6`); tests run at `1`. Full-image
+>    round-trip tests are marked `@pytest.mark.slow`.
+> The committed modules are authoritative where they differ from a code block below.
+
 **Architecture:** One package `zkfw` with a small module per format concern
 (`container` = the 572-byte ZKSWEV wrapper, `metablock` = SquashFS metadata-block codec,
-`squashfs_read` / `squashfs_write` = a minimal SquashFS 4.0 reader and no-fragment
-writer, `ftu` = the zlib-JSON UI format, `image` = the high-level unpack/pack/verify
-orchestration, `cli` = the command-line entry point). The SquashFS writer emits every
-file as whole 128 KiB blocks (no fragments) — spec-valid, ~5 % larger than the vendor's
-image, and roughly half the code of a fragment-packing writer. Correctness is proven by
-extracting with an independent implementation (`PySquashfsImage`, dev-only).
+`squashfs_read` / `squashfs_write` = a SquashFS 4.0 reader and writer, `ftu` = the
+zlib-JSON UI format, `image` = the high-level unpack/pack/verify orchestration, `cli` =
+the command-line entry point). The writer **structurally mirrors the vendor images** —
+128 KiB xz data blocks, sub-block file tails and whole small files packed into shared
+fragment blocks, an NFS export table, section order data/inode/dir/fragment/export/id,
+superblock flags `0xC0` — because the device's updater rejected a past hand-modified
+image and the user requires output byte-conventional with the known-good build.
+`pack` also restores the vendor's blanked superblock-prefix bytes (the shipped images
+do not carry a visible `hsqs` magic). Correctness is proven by extracting with an
+independent implementation (`PySquashfsImage`, dev-only).
 
 **Tech Stack:** Python 3.12, standard library only at runtime (`lzma`, `zlib`, `struct`,
 `pathlib`, `argparse`, `json`). Dev/test: `pytest`, `PySquashfsImage` (independent
@@ -32,12 +51,20 @@ oracle, never imported by shipped code).
   plus the implicit root inode (25 dirs total, matching `inode_count = 24 + 958 + 1`)**;
   every file `uid==gid==1000`; no symlinks or device nodes. `read_image` returns the
   24 non-root dirs; `build_squashfs` takes the 24 non-root dirs and re-adds root.
-- SquashFS write: **no fragments**; every file = N whole blocks of 131072 bytes plus one
-  short final block; `frag_index` per inode = `0xFFFFFFFF`; superblock
-  `fragment_entry_count = 0`; xz via `lzma.compress(chunk, format=lzma.FORMAT_XZ,
-  check=lzma.CHECK_CRC32, filters=[{"id": lzma.FILTER_LZMA2, "preset": 9,
-  "dict_size": 131072}])`; a block/metadata blob is stored uncompressed when the xz
-  output is not smaller.
+- SquashFS write: files ≤ 131072 bytes and every file's sub-block tail go into shared
+  **fragment blocks** (mksquashfs default behaviour); exact-multiple-of-block files get
+  `frag_index = 0xFFFFFFFF`. xz via `lzma.compress(data, format=lzma.FORMAT_XZ,
+  check=lzma.CHECK_CRC32, filters=[{"id": lzma.FILTER_LZMA2, "preset": _XZ_PRESET,
+  "dict_size": 131072}])` where `_XZ_PRESET = int(os.environ.get("ZKFW_XZ_PRESET", "6"))`
+  (preset only affects size — the LZMA2 props byte is `0x0a` and the xz check is CRC32
+  regardless, matching both vendor images); a block/metadata blob is stored uncompressed
+  when xz does not shrink it. Superblock `flags = 0xC0`, `fragment_entry_count =
+  len(fragment_blocks)`, `block_log = 17`, `compression_id = 4`, version `4.0`,
+  `id_count = 1`, `xattr_id_table_start = 0xFFFFFFFFFFFFFFFF`.
+- `pack` restores the source image's blanked 16-byte superblock prefix (recorded by
+  `unpack` in `.zkfw-meta.json` as `blanked_prefix` hex). The real magic/inode_count/
+  mod_time/block_size live only in the ZKSWEV header mirror fields, exactly as the
+  vendor ships them.
 - SquashFS metadata block: 2-byte little-endian length header; bit `0x8000` set ⇒ the
   following bytes are stored uncompressed; low 15 bits = stored length; uncompressed
   block payload ≤ 8192 bytes.

@@ -54,3 +54,39 @@ def test_writer_output_reads_with_our_reader(tmp_path):
     entries = {e.path: e for e in sr.read_image(image_bytes, sb)}
     assert sr.read_file(image_bytes, sb, entries["/x/a.bin"]) == files["/x/a.bin"]
     assert sr.read_file(image_bytes, sb, entries["/x/b.txt"]) == files["/x/b.txt"]
+
+
+def test_uses_fragments_like_the_vendor(tmp_path):
+    # many small files + a file with a sub-block tail -> fragments must be produced
+    dirs = {"/d"}
+    files = {f"/d/f{i}.txt": (b"payload-%d\n" % i) * 20 for i in range(50)}
+    files["/d/withtail.bin"] = b"Q" * (131072 + 4321)
+    image_bytes = sw.build_squashfs(dirs, files, mod_time=1)
+    sb = sr.parse_superblock(image_bytes)
+    assert sb.frag_count > 0
+    assert sb.flags == 0xC0
+    entries = {e.path: e for e in sr.read_image(image_bytes, sb)}
+    for p, c in files.items():
+        assert sr.read_file(image_bytes, sb, entries[p]) == c
+
+
+@pytest.mark.slow
+def test_orig_repack_matches_vendor_structure(orig_img, tmp_path):
+    hdr, payload = container.parse(orig_img)
+    fixed = sr.reconstruct_superblock(
+        payload, inode_count=hdr.inode_count, mod_time=hdr.mod_time,
+        block_size=hdr.block_size)
+    vsb = sr.parse_superblock(fixed)
+    entries = sr.read_image(fixed, vsb)
+    dirs = {e.path for e in entries if e.is_dir}
+    files = {e.path: sr.read_file(fixed, vsb, e) for e in entries if not e.is_dir}
+
+    built = sw.build_squashfs(dirs, files, mod_time=hdr.mod_time)
+    bsb = sr.parse_superblock(built)
+    assert bsb.flags == vsb.flags == 0xC0
+    assert bsb.comp_id == 4 and bsb.block_log == 17 and bsb.version == (4, 0)
+    assert bsb.frag_count > 0                          # vendor fragments -> we fragment
+    assert bsb.inode_table < bsb.dir_table < bsb.frag_table < bsb.export_table < bsb.id_table
+    # must fit the flash partition; the known-good UI image (21_307_392 B payload)
+    # uploaded fine, so stay safely under that even at the fastest xz preset.
+    assert len(built) < 21_307_392

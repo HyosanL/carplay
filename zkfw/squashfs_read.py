@@ -119,7 +119,20 @@ def _read_id_table(payload: bytes, sb: Superblock) -> list[int]:
     return ids[:sb.id_count]
 
 
+_TABLE_CACHE: dict[str, tuple] = {}
+
+
 def _load_tables(payload: bytes, sb: Superblock):
+    key = (id(payload), sb.inode_table, sb.dir_table, sb.frag_table, sb.export_table)
+    cached = _TABLE_CACHE.get("last")
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    result = _load_tables_uncached(payload, sb)
+    _TABLE_CACHE["last"] = (key, result)
+    return result
+
+
+def _load_tables_uncached(payload: bytes, sb: Superblock):
     inode_meta, imap = read_meta_range(payload, sb.inode_table, sb.dir_table)
     dir_meta, dmap = read_meta_range(payload, sb.dir_table, sb.frag_table)
     frags: list[tuple[int, int]] = []

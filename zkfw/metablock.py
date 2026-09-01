@@ -5,7 +5,7 @@ import lzma
 import struct
 
 _BLOCK = 8192
-_XZ_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9, "dict_size": 131072}]
+_XZ_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 6, "dict_size": 131072}]
 
 
 def _xz(data: bytes) -> bytes:
