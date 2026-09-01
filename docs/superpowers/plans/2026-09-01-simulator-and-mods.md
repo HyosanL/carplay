@@ -507,10 +507,10 @@ git commit -m "feat: home-screen .ftu renderer with day/night + tab controls"
   `425×620`, returns their paths.
 - Layout: solid black background; the car image `contain`-fit into the top ~72 % of the
   canvas with an 8 % side margin, vertically centred in that band; optional `caption`
-  drawn centred near the bottom in white (default: nothing). The `_s` (selected)
-  variant is the `_n` image with a subtle top highlight (a 1 px `#ffffff` @ 20 % line
-  at y=90, matching the originals' selection cue — confirm the exact cue by diffing the
-  two originals first and reproduce whatever it is).
+  drawn centred near the bottom in white (default: nothing).
+- **Selection cue (confirmed by diffing the community originals):** `_s` (selected) is
+  the whole `_n` image **brightened ~1.9×** (mean luminance 18 → 35). Reproduce with
+  `ImageEnhance.Brightness(base).enhance(1.9)`.
 
 - [ ] **Step 1: Diff the two original PNGs to learn the selection cue**
 
