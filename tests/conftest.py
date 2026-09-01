@@ -20,3 +20,15 @@ def orig_img() -> bytes:
 @pytest.fixture(scope="session")
 def ui_img() -> bytes:
     return (REFS / "User Configurated Version(UI).img").read_bytes()
+
+
+@pytest.fixture(scope="session")
+def old_update_img() -> bytes:
+    """Third real ZKSWEV image (2024-11-07), bundled inside the old-version FW zip."""
+    import zipfile
+
+    zp = REFS / "old version 20241107BM113.zip"
+    if not zp.exists():
+        pytest.skip("old-version FW zip not present")
+    with zipfile.ZipFile(zp) as z:
+        return z.read("20241107BM113/update.img")

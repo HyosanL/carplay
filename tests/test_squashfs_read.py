@@ -61,6 +61,23 @@ def test_file_contents_match_independent_reader(orig_payload, orig_sb, tmp_path)
     assert mine == ref
 
 
+def test_third_image_parses(old_update_img):
+    """A third independent ZKSWEV image validates the format understanding."""
+    hdr, payload = container.parse(old_update_img)
+    assert hdr.header_len == 0x23C
+    fixed = sr.reconstruct_superblock(
+        payload, inode_count=hdr.inode_count, mod_time=hdr.mod_time,
+        block_size=hdr.block_size)
+    sb = sr.parse_superblock(fixed)
+    assert sb.comp_id == 4 and sb.block_log == 17 and sb.flags == 0xC0
+    entries = sr.read_image(fixed, sb)
+    dirs = sum(e.is_dir for e in entries)
+    files = sum(not e.is_dir for e in entries)
+    assert dirs + files + 1 == sb.inode_count  # +1 implicit root
+    lib = next(e for e in entries if e.path == "/lib/libzkgui.so")
+    assert sr.read_file(fixed, sb, lib)[:4] == b"\x7fELF"
+
+
 def test_ui_image_reads(ui_img, tmp_path):
     hdr, payload = container.parse(ui_img)
     fixed = sr.reconstruct_superblock(
