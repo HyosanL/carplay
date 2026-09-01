@@ -5,6 +5,9 @@ references/ftu_json/
 references/*.sqfs
 references/**/recon_*.img
 
+# Build outputs from the mod pipeline
+build/
+
 # Python
 __pycache__/
 *.pyc
