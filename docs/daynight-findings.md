@@ -142,12 +142,60 @@ in `mcuUpdate` (also STM32F1, also has the same debug strings — not yet disass
 3. Disassemble `mcuUpdate_tk1130_05.mce`'s serial-frame builder (find where type `0x8d`
    is emitted) and trace back — doable but slow without (1).
 
+## 4c. `mcuUpdate_tk1130_05.mce` RE — day/night pipeline located
+
+`mcuUpdate` is STM32F1 Cortex-M3, load 0x08000000, reset 0x08004189. It has **no CAN
+controller** — it receives already-decoded signals from `can_tk668` over an internal
+UART and reformats them onto `/dev/ttyS1` for the SoC.
+
+**Confirmed day/night pipeline:**
+
+```
+raw signal struct  0x20001b44   (filled from can_tk668's UART frames)
+   +5  = illumination bit (0 = day, 1 = night)      <-- current day/night source
+   +8/+9 = other gear/ACC-ish signals
+   +0xa..+0xe = dimming levels (copied to 0x2000014c, +5 clamped to 0x0f)
+
+digested/SoC-facing struct  0x20002da4
+   +4  = day/night byte sent to the SoC
+
+sync loop @ ~0x08002830:
+   0x08002912  r0 = digested[0x20002da4 + 4]
+   0x08002918  r1 = raw     [0x20001b44 + 5]
+   0x0800291a  if (r0 == r1) skip
+   0x0800291e  r0 = raw[0x20001b44 + 5]
+   0x08002924  digested[0x20002da4 + 4] = r0
+   0x08002926  bl 0x08003b7c   ->  send serial frame type 0x8d {1 byte day/night}
+
+serial frame builder @ 0x08003b7c:
+   payload[0] = (*(u8*)0x20002da8 == 1) ? 1 : 0     (0x20002da8 = 0x20002da4 + 4)
+   type = 0x8d ; len = 1 ;  bl 0x080017f8 (send_frame)
+```
+
+`libgui.so` on the SoC then dispatches serial type `0x8d` byte `0xa` →
+`lk::set_link_night_mode()` (established earlier).
+
+**The two patch shapes:**
+
+- **(P1) mcuUpdate-only** — if `can_tk668` also forwards the *raw ambient-light byte*
+  somewhere in the signal stream, replace the copy at `0x0800291e`–`0x08002924` with
+  `digested[+4] = (ambient_byte <= T_low) ? 1 : 0` (+ hysteresis). ~20 bytes of Thumb
+  in a code cave, mcuUpdate `.mce` re-summed + version bumped. Small.
+- **(P2) can_tk668 too** — if ambient light never reaches mcuUpdate, patch `can_tk668`
+  to sample CAN `0x32E` byte[0], threshold it, and write the result where the
+  illumination bit currently enters its UART output.
+
+**Still unknown (both need the same missing piece):** which `can_tk668→mcuUpdate` frame
+carries illumination, and whether the raw ambient value is in it. A **`/dev/ttyS1`
+capture** (or the internal-link capture) resolves this immediately — every other route
+is slow blind disassembly of two stripped images.
+
 ### Honest assessment
 
-Option A is a **multi-session Cortex-M RE project** across two ~75 KB stripped
-firmwares, against an old build that may lack the logic and may fail the version gate.
-It is not a quick patch. Recommended: get capture (1) first, or run Option C (vendor) in
-parallel.
+Option A is real and now half-mapped, but finishing it blind is a multi-session
+Cortex-M RE effort on an old build that may fail the version gate. **A serial capture is
+worth ~an evening of RE.** Recommend: grab the `/dev/ttyS1` log; run Option C (vendor)
+in parallel.
 
 ## 5. Options
 
