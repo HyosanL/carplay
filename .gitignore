@@ -1,0 +1,20 @@
+# Derived / working artifacts from firmware analysis — regenerate with the toolkit
+references/ext_orig/
+references/ext_ui/
+references/ftu_json/
+references/*.sqfs
+references/**/recon_*.img
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
