@@ -242,6 +242,178 @@ modify. The remaining paths:
   help here (that's mcuUpdate→SoC); what would help is a capture/trace of the
   **internal UART between can_tk668 and mcuUpdate**, if that's physically accessible.
 
+## 4e. Comprehensive re-investigation (2026-09-02) — OTA pulled, all binaries re-scanned
+
+Prompted by the user's insistence that day/night has always worked off the **physical
+headlight switch** with this exact firmware set, and a discovered bug in the earlier
+scans (capstone's `md.disasm()` generator silently **stops at the first undecodable
+half-word** inside Thumb literal pools / vector tables, so every earlier "whole-image"
+sweep only covered a prefix). All scans below use a restart-past-stall wrapper and now
+report full coverage (`can_tk668` 36 943 insns, `mcuUpdate` 31 003, `107update` 35 707).
+
+### OTA endpoint — found, partially alive
+
+`libzkgui.so` string table → `http://szhj-ota.oss-cn-hongkong.aliyuncs.com/t113-hp/`:
+
+| object | status |
+|---|---|
+| `ota_version.xml` | **live** — `<version_now>T113-01-02-20260309-01</version_now>` (app only; no MCU/CAN version listed) |
+| `T113-01-02-20260309-01.img` | **live**, 20 685 372 B — the *current* app image (newer than `references/Original Version 260309.img`, 19 329 596 B). Pulled + unpacked OK with `zkfw`. |
+| `mcuUpdate_tk1130_05.mce`, `mcuUpdate_{ad,bz,lx}1130_05.mce`, `can_tk668_bmw.mce`, `107update.bin` | **all broken** — every one returns the *same* 322 MB object (ETag `C825…D605`, last-modified 2025-08-13): a mis-uploaded Allwinner **T113 Tina-Linux SDK doc dump** (485 PDFs). No firmware. |
+
+⇒ **The current MCU / CAN firmware cannot be retrieved.** Only the app `.img` is
+obtainable and current. (Downloaded copy: scratchpad `ota/tree_current/`.)
+
+### `can_tk668_bmw.mce` — re-confirmed: pure bus bridge, no `0x202`/`0x32E`
+
+Full-coverage sweep (every `cmp`/`cmp.w`/`movw` immediate + `.word` pool +
+`<<5`/`<<21` filter forms). CAN-ID-range immediates seen: `0x130 0x138 0x148 0x192
+0x1A0 0x1B4 0x1B8 0x1C2 0x1D6 0x1F6 0x1F7 0x200 0x264 0x267 0x273 0x30x/0x40x/0x60x
+diag ranges 0x438 0x7D0` — **`0x202` and `0x32E` still absent** (this time with proven
+full coverage). `0x2A0<<21` = a false hit inside the CAN bit-timing table
+(`0x3E8`=1000 kbps, `0x1F4`=500, … → prescaler values — not signal IDs).
+Gateway fn `0x08000350` = CAN1⇄CAN2 forwarder with per-ID *coding filters*
+(suppresses/passes `0x267`/`0x264`/`0x1D6`/`0x1B8` by payload byte inspection).
+
+### `mcuUpdate` — TWO independent day/night mechanisms, neither CAN-based
+
+**Mechanism A — serial `0x8d` (UI dark-theme):**
+Frame consumer fn `0x08002830` (main super-loop). `0x20001b44` is a **received 16-byte
+frame** (`[0]==0x88 && [1]==0x55`, length word `[0x20000122]==0x10`). Byte 5 = the
+day/night bit; `digested[0x20002da4+4] = raw[0x20001b44+5]`; on change → `bl 0x08003b7c`
+→ serial type `0x8d {1 byte}` → SoC. (The earlier "`raw[+5]` is only ever memset to 0"
+was a dataflow-tracker artifact — `0x20001b44` is a populated RX buffer, its bytes 5 / 8
+/ 9 / a–e all feed different serial messages, byte a–e → type `0xc2`.) Frame origin
+(which UART / from `can_tk668` or the SoC) not pinned down — `mcuUpdate` has **no CAN
+peripheral** (`0x40006400`/`0x40006800` absent) so it is not decoding CAN itself.
+
+**Mechanism B — serial `0x8b` + backlight GPIO (physical illumination sense):**
+Fn `0x08004864`, polled every ~10 main-loop ticks from `0x080067c2`. Reads **GPIOA
+pin 4** (`0x40010800`, mask `0x10`) as a raw digital input:
+pin **HIGH → `digested[0x20002da4+3]=0`**, pin **LOW → `=1`**. On change → fn `0x08003ba8`:
+drives **GPIOB pin 14** (`0x40010c00`, mask `0x4000`) — an LCD-backlight enable/PWM
+line — and sends serial type `0x8b {1 byte}` to the SoC (→ `sys::setting::set_brightness`
+path in `libzkgui`).
+**This is the mechanism the user experiences as "headlight switch → night mode".**
+GPIOA4 is a hard-wired input — for a BMW retrofit it is the harness-adapter's
+illumination / terminal-58g line (live whenever the exterior lights are switched on).
+That perfectly explains the tunnel complaint: BMW keeps the low beam (and thus 58g)
+energised ~2 min after a tunnel for bulb-thermal management, so GPIOA4 stays "night"
+in bright daylight. **No CAN ID, no threshold — a physical wire.**
+
+`107update.bin` (v1.07, the current-ish "107" MCU app): also **no CAN peripheral**,
+also no `0x202`/`0x32E`. Same family as `mcuUpdate` (vehicle-integration MCU, talks to
+SoC over USART).
+
+### Current `libzkgui.so` (from OTA `T113-…-20260309-01.img`) — SoC just applies a bit
+
+- MCU↔SoC wire protocol: `AA 55 <?> <len> <type> <payload…> <crc16>`, parsed by
+  `parseProtocol(int,const u8*,uint)` @ `0x11729c` (CRC16-checked, `_Z15calculate_crc16`),
+  → global `SProtocolData` struct → observer callbacks
+  (`registerProtocolDataUpdateListener`).
+- `lk::set_link_night_mode(bool)` is called from **exactly 3 sites** (`0x21793c`,
+  `0x2280b0`, `0x228840`), **always with `SProtocolData[0x45]`** (the 0/1 night bit
+  received from the MCU), gated by `SProtocolData[0x3b]` (manual daytime/night override
+  from Settings). There is **no ambient-level comparison, no threshold** anywhere near it.
+- The `0x202` / `0x21A` immediates that a naïve scan flags in `libzkgui.so`/`libcarplay`/
+  `blink` are **false positives**: in `libzkgui` they are C++ exception-cleanup selectors
+  (`movw r3,#N; b <landing_pad>` where the landing pad `0xf5438` is a destructor loop
+  calling `operator delete`); in `blink`/`libcarplay` they are ARM branch-instruction
+  byte coincidences. **The SoC does not decode CAN by ID.**
+- `daytime_light_num` / `night_light_num` (config keys, grouped with `hour_mode` /
+  `volume`) are the **brightness set-points** for each mode (debug string: "设置daytime
+  亮度值为=%d"), *not* thresholds. Settings UI exposes `automatic_mode` / `daytime_mode`
+  / `night_mode` + `daytime_brightness` / `night_brightness` (`tr/ko_KR.json`).
+
+### Bottom line
+
+Day/night is a **binary decision made on the MCU** and handed to the SoC as one bit
+(serial `0x8d` → `SProtocolData[0x45]`), plus a parallel physical-wire backlight-dim
+path (GPIOA4 → serial `0x8b`). **Nothing in any obtainable firmware decodes a CAN ID
+for day/night, and no ambient-light *level* ever reaches the SoC.** So:
+
+- There is **no `0x202` logic to re-point at `0x32E`** — it does not exist in code we
+  can see or flash.
+- The app `.img` (the only freely-flashable, obtainable, current component) **cannot**
+  change the switching trigger — it never receives an ambient value, only the finished
+  bit.
+- Making day/night follow K-CAN `0x32E` requires **new CAN-decode logic on the MCU /
+  CAN co-processor**, whose current firmware is unavailable (OTA dead), whose old
+  firmware is version-gated against re-flash, and whose hand-mods the device has
+  rejected before.
+
+## 4f. CORRECTION (2026-09-02) — can_tk668 **does** decode `0x202`; earlier scans missed it
+
+The user was right. `can_tk668_bmw.mce` is a **full BMW K-CAN signal decoder**, not a
+bridge. Every earlier "0x202 absent" scan looked for `cmp rX,#0x202` as a literal — but
+the dispatcher uses a **relative** compare: `movw r2,#0x1f7 ; subs r1,r0,r2 ; cmp r1,#0xb`
+(`0x1f7 + 0xb = 0x202`). Invisible to an immediate scan.
+
+**Full day/night chain, confirmed:**
+
+1. CAN RX dispatcher (`~0x08000820`): `[r4+0]` = 11-bit ID, `[r4+0xb..+0x12]` = data[0..7].
+2. **ID `0x202` → handler `0x08000d64`:**
+   ```
+   ldrb r0,[r4,#0xb]      ; data byte 0
+   and  r0,#0xfe
+   cmp  r0,#0xfe          ; byte0 is 0xFE/0xFF ?
+   beq  day               ; -> Ill_Status = 0  (day)
+   else                   ; -> Ill_Status = 1  (night)
+   strb -> decoded_state[0x20002b6c + 2]         (the "Ill_Status" field)
+   ```
+3. A change-detect loop (`0x080028xx`) notices `decoded_state[+2]` changed →
+   `bl 0x08001e94`.
+4. `0x08001e94`: sends serial frame **type `0x8d`** `{ (Ill_Status==1)?1:0 }` — a **bool** —
+   via the `AA 55` framer `0x0800022e` over UART.
+5. mcuUpdate relays it (byte5 of its RX frame → `digested[0x20002da4+4]` → its own type
+   `0x8d`), OR can_tk668 reaches the SoC directly on another UART. Either way libzkgui's
+   type-`0x8d` handler → `lk::set_link_night_mode(bool)`.
+
+can_tk668 also decodes and forwards: Acc_Status (type `0x8a`), Brake, Door, Key, ODO,
+fuel, out/water temp, seatbelt, gear, … (a `decoded_state` struct at `0x20002b6c`, ~0x24
+bytes, diffed against `0x20002bb4`). It sends types `0x8a 0x8b 0x8c 0x8d 0xd0 0xde` — the
+exact set libzkgui dispatches.
+
+**So the patch the user originally asked for is well-defined and real:**
+- **Target:** `can_tk668_bmw.mce`, the `0x202` handler at `0x08000d64` and/or the
+  dispatcher entry at `0x080008be`.
+- **Change:** decode K-CAN `0x32E` byte 0 (RLS ambient, 0=dark…~16=bright) instead of
+  `0x202` byte 0 — `night if b0<=2, day if b0>=4`, with hysteresis + a few-frame debounce.
+  `0x32E` is not currently handled (`0x32E-0x267 = 0xC7`, absent from the `>0x267`
+  dispatch sub-tree); the neat way is to repoint the `0x202` dispatch arm.
+- **Container:** `.mce` = 128B header + payload; version @0x54 (`0x14`), additive sum
+  @0x74 (no crypto). Recompute the sum; bump/keep version.
+- **Still blocked on:** the canbus-FW **version gate** (must be ≥ what the running app
+  img demands) and the device's past rejection of a hand-modified canbus FW. The old
+  `2024-11` build may be below the gate. Cleanest: ask the vendor for the **current**
+  `can_tk668_bmw.mce` (their OTA copy is broken too) and patch that, or have them build
+  the `0x32E` variant.
+
+## 4g. PATCH BUILT (2026-09-02) — `build/can_tk668_bmw_0x32E.mce`
+
+`scratchpad/patch_canbus.py` (keystone). Against the **old 2024‑11** `can_tk668_bmw.mce`:
+
+| where | change |
+|---|---|
+| `0x08000852` | `movw r2,#0x267` → `b.w 0x0800ba0c` (hook the CAN‑ID dispatcher) |
+| `0x080008c0` | `beq #0x800099a` → `nop` (kill the `0x202` → Ill_Status arm) |
+| `0x0800ba0c` | 44‑byte cave (in a 30 KB run of `0x00`): for frame **`0x32E`**, read data byte 0; `<=2` → night, `>=4` → day, `==3` → hold (hysteresis); write `decoded_state[0x20002b6c+2]`; return into the dispatcher |
+| `0x74` | additive‑sum checksum recomputed (`0x4e2ad9` → `0x4e3aec`) |
+
+CAN filter is wide open (ID=0/mask=0) so `0x32E` already reaches the decoder — no
+filter patch. The existing change‑detect + "send serial type `0x8d`" path is untouched,
+so the SoC side needs nothing.
+
+**Open items:**
+- **Version gate:** header `0x44` left at `0x14`. If the running app img demands a higher
+  canbus version the upload is refused — set `VERSION` in the patcher and rebuild.
+- **Untested.** If `0x32E`/byte0/semantics are wrong, day/night misbehaves (stuck or
+  inverted). Recovery: re‑flash stock `can_tk668_bmw.mce`.
+- Thresholds `2`/`4` are the user's starting guess — rebuild with other values after
+  road‑testing.
+- Headlight switch no longer affects the monitor after this; only K‑CAN `0x32E`
+  (RLS ambient), which reacts with no tunnel lag.
+
 ## 5. Options
 
 ### A — patch the co-processor firmware
@@ -268,10 +440,31 @@ and I write the patch. If no such byte exists, B is impossible.
 Request firmware that switches day/night on `0x32E`. Lowest effort/risk; depends on
 vendor cooperation. Worth doing in parallel with B.
 
-## 6. Recommendation
+## 6. Recommendation (revised 2026-09-02)
 
-1. **C in parallel** — email the vendor now.
-2. **B** — capture serial traffic through a tunnel; if the ambient byte is there, it's a
-   small `libzkgui.so` patch delivered as a normal `zkfw`-repacked `.img`.
-3. **A** only if B is impossible and the vendor won't help — and first confirm the app
-   image's required co-processor version so we know the version bump is even accepted.
+The clean "re-point `0x202` → `0x32E`" patch **does not exist** — see §4e. Realistic
+paths, best first:
+
+1. **C — vendor.** Ask for current `mcuUpdate` + `can_tk668` firmware (or a build that
+   switches day/night on K-CAN `0x32E`). The OTA `.mce` objects are broken on their
+   server too, so they have a reason to respond. This is the only route that gets a
+   proper ambient-based switch.
+2. **Serial capture to confirm B is/ isn't possible.** Log the MCU↔SoC line
+   (`/dev/ttyS1`, `AA 55 … crc16` frames) while driving into/out of a tunnel in
+   daylight. If *any* frame byte carries an ambient *level* (not just the 0/1 bit),
+   an `libzkgui.so` code-cave hook can threshold it and call `set_link_night_mode`
+   directly — pure app-`.img` change, no version gate. Current read of the code says
+   no such byte reaches the SoC, but a capture settles it.
+3. **B′ — app-side mitigation without an ambient byte.** In `libzkgui.so`, hook the
+   `0x8d` night handler / the `SProtocolData[0x45]` consumers and add **asymmetric
+   hysteresis**: switch *to* night immediately, but require the night bit to hold for
+   N seconds (e.g. 90–120 s) before switching *back* to day — killing the brief
+   tunnel-exit false-dark. Doesn't make it ambient-based, but directly targets the
+   actual symptom, and ships as a normal `zkfw` repack. Needs the Thumb protocol
+   parser mapped (started; `parseProtocol` @ `0x11729c`).
+4. **Hardware.** Re-source the MCU's GPIOA4 input (§4e Mechanism B) from a real ambient
+   sensor instead of the 58g illumination wire. No firmware risk; needs a small
+   comparator/LDR board and access to the pin.
+5. **A** (patch old co-processor FW) — only if 1 fails: version-gated, hand-mods
+   previously rejected, and there is *no existing `0x202` decode to edit* — it would be
+   writing a new K-CAN `0x32E` handler from scratch in a code cave on an old build.

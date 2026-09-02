@@ -5,21 +5,38 @@ body { margin: 0; font: 13px system-ui, sans-serif; background: #1b1b1f; color: 
 #stage {
   position: relative; width: 1920px; height: 720px; background: #000;
   transform-origin: top left; overflow: hidden; box-shadow: 0 0 0 1px #333;
+  user-select: none; touch-action: none;
 }
-#stage .node {
-  position: absolute; overflow: hidden;
-  background-size: 100% 100%; background-repeat: no-repeat; display: flex;
-}
+#stage .node { position: absolute; overflow: hidden; background-size: 100% 100%; background-repeat: no-repeat; display: flex; }
 #stage .node .label { width: 100%; white-space: pre; }
 #stage .tile { background-size: 100% 100%, 100% 100%; }
-#stage.night::after {
-  content: ""; position: absolute; inset: 0; background: #000; opacity: .55; pointer-events: none;
-}
-#controls {
-  width: 240px; padding: 16px; background: #26262b;
-  display: flex; flex-direction: column; gap: 12px;
-}
+#stage .clickable { cursor: pointer; transition: filter .12s; }
+#stage .clickable:hover { filter: brightness(1.35); }
+#stage .clickable:active { filter: brightness(1.7); }
+#stage.night::after { content: ""; position: absolute; inset: 0; background: #000; opacity: .55; pointer-events: none; }
+
+#stage .hit { position: absolute; z-index: 5; cursor: pointer; }
+#stage .hit.home:active { background: rgba(255,255,255,.08); }
+
+#stage .blackout { position: absolute; inset: 0; background: #000; z-index: 50; cursor: pointer; }
+
+#stage .dots { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; gap: 14px; }
+#stage .dot { width: 12px; height: 12px; border-radius: 50%; background: #444; cursor: pointer; }
+#stage .dot.on { background: #ddd; }
+#stage .arrow { position: absolute; top: 360px; font-size: 60px; color: #666; cursor: pointer; padding: 0 20px; }
+#stage .arrow:hover { color: #ccc; }
+#stage .arrow.left { left: 20px; }
+#stage .arrow.right { right: 20px; }
+
+#stage .crumb { position: absolute; left: 60px; top: 116px; font-size: 26px; color: #9aa; letter-spacing: .04em; }
+#stage .appscreen { position: absolute; inset: 100px 0 0 0; display: grid; place-content: center; gap: 12px; text-align: center; }
+#stage .apptitle { font-size: 64px; color: #eee; letter-spacing: .04em; }
+#stage .appsub { font-size: 20px; color: #777; }
+
+#controls { width: 250px; padding: 16px; background: #26262b; display: flex; flex-direction: column; gap: 12px; }
 #controls h1 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; opacity: .6; margin: 0; }
 #controls label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; text-transform: uppercase; opacity: .7; }
-#controls select { font: inherit; padding: 4px; background: #1b1b1f; color: #ddd; border: 1px solid #444; }
+#controls select, #controls button { font: inherit; padding: 5px; background: #1b1b1f; color: #ddd; border: 1px solid #444; cursor: pointer; }
+#controls button:hover { background: #333; }
+#controls .hint { font-size: 11px; line-height: 1.5; opacity: .7; }
 #status { font-size: 11px; opacity: .5; margin-top: auto; }
