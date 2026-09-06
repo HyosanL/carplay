@@ -58,7 +58,12 @@ def test_verify_ui(ui_img, tmp_path):
 
 
 @pytest.mark.slow
-def test_repack_replicates_blanked_superblock_prefix(orig_img, tmp_path):
+def test_repack_seals_prefix_with_fresh_md5(orig_img, tmp_path):
+    """The 16-byte prefix must be a fresh MD5 over *our* payload, not the vendor's
+    stale bytes — the device recomputes it and rejects a mismatch with
+    'upgrade package format error'."""
+    from zkfw import container
+
     src = tmp_path / "orig.img"
     src.write_bytes(orig_img)
     tree = tmp_path / "tree"
@@ -66,10 +71,55 @@ def test_repack_replicates_blanked_superblock_prefix(orig_img, tmp_path):
     out = tmp_path / "out.img"
     image.pack(tree, out, mod_time=1772618559)
     data = out.read_bytes()
-    # payload starts at 0x23C; its first 16 bytes must match the vendor's blanked bytes,
-    # NOT a valid "hsqs" magic.
-    assert data[0x23C:0x23C + 16] == orig_img[0x23C:0x23C + 16]
-    assert data[0x23C:0x23C + 4] != b"hsqs"
+
+    assert data[0x23C:0x23C + 4] != b"hsqs"           # sealed, not a raw superblock
+    assert data[0x23C:0x23C + 16] != orig_img[0x23C:0x23C + 16]  # not the stale seal
+    # container.parse re-runs the exact CRC + MD5 check the device does:
+    hdr, payload = container.parse(data)              # raises if the seal is wrong
+    assert container.prefix_matches(
+        payload, inode_count=hdr.inode_count, mod_time=hdr.mod_time,
+        block_size=hdr.block_size)
+
+
+@pytest.mark.slow
+def test_vendor_images_pass_the_device_seal_check(orig_img, ui_img):
+    """Sanity: the real images the device already accepts satisfy container.parse's
+    CRC + MD5 gate."""
+    from zkfw import container
+
+    for img in (orig_img, ui_img):
+        container.parse(img)  # must not raise
+
+
+@pytest.mark.slow
+def test_wrap_sqfs_seals_and_reparses(orig_img, tmp_path):
+    """`zkfw wrap` takes an external .sqfs (here: our own writer's output stands in
+    for mksquashfs) and produces a .img that passes the device seal check."""
+    from zkfw import container, squashfs_write as sw
+
+    dirs, files, _ = image._read_tree_bytes(orig_img)
+
+    sqfs = tmp_path / "ext.sqfs"
+    sqfs.write_bytes(sw.build_squashfs(dirs, files, mod_time=1772618559))
+
+    out = tmp_path / "wrapped.img"
+    report = image.wrap_sqfs(sqfs, out, mod_time=1772618559)
+    assert report["files"] == 958
+    hdr, _ = container.parse(out.read_bytes())        # raises on a bad seal
+    assert hdr.block_size == 131072
+
+
+def test_wrap_sqfs_rejects_wrong_block_size(tmp_path):
+    import struct
+
+    from zkfw.errors import ZkfwError
+
+    bad = bytearray(4096)
+    bad[0:16] = struct.pack("<IIII", 0x73717368, 1, 0, 4096)  # 4K block size
+    p = tmp_path / "bad.sqfs"
+    p.write_bytes(bytes(bad))
+    with pytest.raises(ZkfwError):
+        image.wrap_sqfs(p, tmp_path / "x.img")
 
 
 @pytest.mark.slow

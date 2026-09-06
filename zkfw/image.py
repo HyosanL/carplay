@@ -33,15 +33,15 @@ def unpack(img_path: str | Path, out_dir: str | Path) -> None:
         "inode_count": hdr.inode_count,
         "mod_time": hdr.mod_time,
         "block_size": hdr.block_size,
-        # first 16 bytes of the SquashFS superblock as the vendor ships them (magic +
-        # values blanked/scrambled); restored on repack so the image is byte-for-byte
-        # conventional with the source the device already accepted.
-        "blanked_prefix": payload[:16].hex(),
+        # The vendor's MD5 seal over *their* payload. Informational only — `pack`
+        # recomputes the seal over the new payload (copying this stale value is the
+        # "regenerate the package" rejection). See container.py.
+        "vendor_md5_seal": payload[:16].hex(),
     }, indent=2))
 
 
-def _read_tree_bytes(img_bytes: bytes) -> tuple[str, set[str], dict[str, bytes], int]:
-    """Return (blanked_prefix_hex, dir paths, {file path: bytes}, mod_time)."""
+def _read_tree_bytes(img_bytes: bytes) -> tuple[set[str], dict[str, bytes], int]:
+    """Return (dir paths, {file path: bytes}, mod_time)."""
     hdr, payload = container.parse(img_bytes)
     fixed = sr.reconstruct_superblock(
         payload, inode_count=hdr.inode_count, mod_time=hdr.mod_time,
@@ -54,12 +54,12 @@ def _read_tree_bytes(img_bytes: bytes) -> tuple[str, set[str], dict[str, bytes],
             dirs.add(e.path)
         else:
             files[e.path] = sr.read_file(fixed, sb, e)
-    return payload[:16].hex(), dirs, files, hdr.mod_time
+    return dirs, files, hdr.mod_time
 
 
 def _read_tree(img_bytes: bytes) -> tuple[set[str], dict[str, str]]:
     """Return (dir paths, {file path: sha256 hex}) for an in-memory .img."""
-    _prefix, dirs, files, _mt = _read_tree_bytes(img_bytes)
+    dirs, files, _mt = _read_tree_bytes(img_bytes)
     return dirs, {p: hashlib.sha256(c).hexdigest() for p, c in files.items()}
 
 
@@ -77,13 +77,10 @@ def pack(in_dir: str | Path, img_path: str | Path, *, mod_time: int | None = Non
         else:
             files[rel] = p.read_bytes()
     mtime = int(time.time()) if mod_time is None else mod_time
-    sqfs = bytearray(sw.build_squashfs(dirs, files, mtime))
+    sqfs = sw.build_squashfs(dirs, files, mtime)
 
-    blanked = meta.get("blanked_prefix")
-    if blanked:
-        sqfs[0:16] = bytes.fromhex(blanked)
-
-    img = container.build(bytes(sqfs), inode_count=len(dirs) + len(files) + 1,  # +1: root
+    # container.build re-seals the 16-byte MD5 prefix over this exact payload.
+    img = container.build(sqfs, inode_count=len(dirs) + len(files) + 1,  # +1: root
                           mod_time=mtime, block_size=meta["block_size"])
 
     want_files = {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}
@@ -93,16 +90,48 @@ def pack(in_dir: str | Path, img_path: str | Path, *, mod_time: int | None = Non
     Path(img_path).write_bytes(img)
 
 
+def wrap_sqfs(sqfs_path: str | Path, img_path: str | Path, *,
+              mod_time: int | None = None) -> dict:
+    """Wrap a real `mksquashfs` output into a device `.img`.
+
+    The `.sqfs` must be a SquashFS 4.0 image with a 128 KiB block size (the only
+    size this device mounts). inode_count / mod_time are read from its own
+    superblock; pass `mod_time` to override. The MD5 seal is computed by
+    `container.build`.
+    """
+    import struct
+
+    blob = Path(sqfs_path).read_bytes()
+    magic, inode_count, sb_mtime, block_size = struct.unpack_from("<IIII", blob, 0)
+    if magic != 0x73717368:
+        raise ZkfwError(f"{sqfs_path}: not a SquashFS image (magic {magic:#x}); "
+                        "mksquashfs writes 'hsqs' at offset 0")
+    if block_size != 131072:
+        raise ZkfwError(f"{sqfs_path}: block size {block_size} — rebuild with "
+                        "`mksquashfs ... -b 131072`")
+    mtime = sb_mtime if mod_time is None else mod_time
+    if mtime != sb_mtime:
+        blob = blob[:8] + struct.pack("<I", mtime) + blob[12:]
+
+    img = container.build(blob, inode_count=inode_count, mod_time=mtime,
+                          block_size=block_size)
+
+    dirs, files, _ = _read_tree_bytes(img)  # re-parse: proves the seal + reader agree
+    Path(img_path).write_bytes(img)
+    return {"files": len(files), "dirs": len(dirs),
+            "size_in": len(blob), "size_out": len(img),
+            "inode_count": inode_count, "mod_time": mtime}
+
+
 def verify(img_path: str | Path) -> dict:
     """Round-trip a .img entirely in memory; raise on any content change."""
     data = Path(img_path).read_bytes()
     hdr, _ = container.parse(data)
-    prefix, dirs, files, mod_time = _read_tree_bytes(data)
+    dirs, files, mod_time = _read_tree_bytes(data)
     before = {p: hashlib.sha256(c).hexdigest() for p, c in files.items()}
 
-    sqfs = bytearray(sw.build_squashfs(dirs, files, mod_time))
-    sqfs[0:16] = bytes.fromhex(prefix)
-    img = container.build(bytes(sqfs), inode_count=len(dirs) + len(files) + 1,
+    sqfs = sw.build_squashfs(dirs, files, mod_time)
+    img = container.build(sqfs, inode_count=len(dirs) + len(files) + 1,
                           mod_time=mod_time, block_size=hdr.block_size)
 
     _, after = _read_tree(img)

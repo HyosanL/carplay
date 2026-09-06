@@ -391,7 +391,14 @@ exact set libzkgui dispatches.
 
 ## 4g. PATCH BUILT (2026-09-02) — `build/can_tk668_bmw_0x32E.mce`
 
-`scratchpad/patch_canbus.py` (keystone). Against the **old 2024‑11** `can_tk668_bmw.mce`:
+> **2026-09-07 update:** output renamed to **`build/can_tk668_bmw.mce`** — the updater
+> only scans for that exact name (libzkgui @0x2cc09c), so the `_0x32E` file was never
+> found ("won't upload"). Header build stamp `@0x34` also bumped
+> `202410310947` → `202604040947`. See [`img-seal-and-repack.md`](img-seal-and-repack.md).
+> The "version gate" open item below is likely a non-issue: `mcu_update_error2` is a
+> hardware/board mismatch, not a recency check.
+
+`mods/patch_canbus.py` (keystone). Against the **old 2024‑11** `can_tk668_bmw.mce`:
 
 | where | change |
 |---|---|

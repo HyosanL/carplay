@@ -24,6 +24,13 @@ def main(argv: list[str] | None = None) -> int:
     p_verify = sub.add_parser("verify", help="round-trip check a .img")
     p_verify.add_argument("img")
 
+    p_wrap = sub.add_parser(
+        "wrap", help="wrap a real mksquashfs .sqfs into a device .img (MD5 seal + header)")
+    p_wrap.add_argument("sqfs")
+    p_wrap.add_argument("img")
+    p_wrap.add_argument("--mod-time", type=int, default=None,
+                        help="override the squashfs mod_time (default: keep it)")
+
     p_ftu = sub.add_parser("ftu", help="decode/encode .ftu layout files")
     ftu_sub = p_ftu.add_subparsers(dest="ftu_cmd", required=True)
     p_fd = ftu_sub.add_parser("decode")
@@ -49,6 +56,12 @@ def main(argv: list[str] | None = None) -> int:
         report = image.verify(args.img)
         print(f"OK: {report['files']} files, {report['dirs']} dirs, "
               f"{report['size_in']} -> {report['size_out']} bytes, content identical")
+        return 0
+    if args.cmd == "wrap":
+        report = image.wrap_sqfs(args.sqfs, args.img, mod_time=args.mod_time)
+        print(f"wrapped {args.sqfs} -> {args.img}  "
+              f"({report['files']} files, {report['dirs']} dirs, "
+              f"{report['size_out']} bytes, inode_count={report['inode_count']})")
         return 0
     if args.cmd == "ftu" and args.ftu_cmd == "decode":
         text = json.dumps(_ftu.decode(args.ftu_file).data, indent=2, ensure_ascii=False)

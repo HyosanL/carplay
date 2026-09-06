@@ -1,54 +1,94 @@
 # Install & recovery
 
-Two deliverables. Flash the app image first, verify the device boots, then the
-canbus firmware. Both are **untested on hardware** — every step below has a
-USB-recoverable fallback.
+Flash an app image first, verify the device boots, then the canbus firmware.
+Everything here is **untested on hardware** — every step has a USB-recoverable
+fallback.
 
-Regenerate either from `build/tree` with the toolkit; `build/` is git-ignored.
+Regenerate any of these from `build/tree` with the toolkit; `build/` is git-ignored.
+
+> **2026-09-07 — the recurring "업그레이드 패키지 형식 오류" is solved.** The `.img`
+> payload carries an **MD5 seal** in its first 16 bytes; `zkfw pack` was copying
+> the vendor's stale seal instead of recomputing it, so the device rejected every
+> rebuild. `zkfw pack`/`wrap` now seal correctly and every `zkfw` read re-runs the
+> device's CRC + MD5 gate. Full write-up:
+> [`img-seal-and-repack.md`](img-seal-and-repack.md). The images below are already
+> rebuilt. The `.mce` "won't upload" is a **separate** version-gate issue — same
+> doc, last section.
 
 ---
 
-## 1. `build/UI-carswap-screenoff.img` — app image
+## 1. App image — pick one
 
-**Contains**
-- Home "My BMW" tab art replaced with your white F20 tiles, "4 Series Gran Coupé"
-  caption removed; `home_icon_carlife` tiles restored to stock.
-- **Long-press the ⌂ (home) icon ~0.7 s → screen off** (LCD backlight off).
-  **Tap anywhere on the monitor → wakes**; that first tap is swallowed, tap again
-  to use the screen. iDrive buttons do **not** wake it (the reduced scope you chose).
+Both are byte-identical except `/lib/libzkgui.so`. Same flash method: normal
+USB-stick app-image update. App images have **no version check** and downgrade
+freely.
 
-**Flash** — normal USB-stick app-image update. App images have **no version check**
-and downgrade freely.
+### 1a. `build/UI-carswap.img` — tiles only (low risk)
 
-**Recovery** — if the GUI fails to start (e.g. the kernel refuses the RWX code
-segment, or the touch hook misbehaves), re-flash any known-good app image:
+**Contains** — only two changed files: `ui/HomePage/home_icon_carinfo_n.png` and
+`_s.png` (your white F20 tiles, "4 Series Gran Coupé" caption removed). Nothing
+else — `home_icon_carlife` is stock, `libzkgui.so` is the untouched community
+binary. This is the same kind of change (PNG swap, no binary patching) as a plain
+tile swap.
+
+> If a **previous `libzkgui.so` edit was rejected as a corrupt update**, flash
+> this one — it has zero ELF surgery. Both this and 1b were rebuilt after the
+> MD5-seal fix; if either is still rejected, see the bottom note.
+
+### 1b. `build/UI-carswap-screenoff.img` — tiles + screen-off
+
+**Also contains** — `libzkgui.so` patched so that **long-pressing the ⌂ (home)
+icon ~0.7 s turns the screen off** (LCD backlight off); **tapping the monitor
+wakes it** (first tap swallowed, tap again to use the screen); iDrive buttons do
+**not** wake it. The patch converts the ELF's `PT_GNU_STACK` slot to an RWX
+`PT_LOAD` and appends 224 bytes — this is the kind of change a strict updater
+might reject.
+
+**Recovery** (either image) — if the GUI fails to start, re-flash any known-good
+app image:
 - your current `references/User Configurated Version(UI).img`
 - stock `references/Original Version 260309.img`
 - OTA `http://szhj-ota.oss-cn-hongkong.aliyuncs.com/t113-hp/T113-01-02-20260309-01.img`
 
-**Rebuild without the screen-off patch:**
+**Rebuild:**
 ```
+# 1a — tiles only
 cp build/libzkgui.so.orig build/tree/lib/libzkgui.so
 python -m zkfw pack build/tree build/UI-carswap.img
+python mods/patch_screenoff.py            # put the patched .so back in the tree
+
+# 1b — tiles + screen-off (tree already carries the patched .so)
+python -m zkfw pack build/tree build/UI-carswap-screenoff.img
 ```
+
+**If even 1a is rejected as corrupt** — the MD5 seal is now correct (that was the
+old rejection), so a fresh failure means the device kernel won't *mount* `zkfw`'s
+hand-rolled SquashFS. Repack with real `mksquashfs` in the Ubuntu VM and wrap it
+with `python -m zkfw wrap out.sqfs out.img` — full recipe in
+[`img-seal-and-repack.md`](img-seal-and-repack.md).
 
 ---
 
-## 2. `build/can_tk668_bmw_0x32E.mce` — canbus co-processor firmware
+## 2. `build/can_tk668_bmw.mce` — canbus co-processor firmware
 
 **Effect** — day/night now follows K-CAN **`0x32E` byte 0** (rain-light-sensor
 ambient: `0` = dark … `~16` = bright): `≤ 2` → night, `≥ 4` → day, `3` → hold.
 The headlight switch no longer affects the screen. Reacts to real ambient light
 instantly — no more staying dimmed ~2 min after a tunnel.
 
-**⚠ Version gate — check before flashing.** This is the **2024-11** base with the
-version field left at `0x14`. Canbus firmware must be `>=` the version the running
-app image demands, or the updater refuses it. If it refuses, report the required
-version / the error and the patcher rebuilds with it bumped
-(`mods/patch_canbus.py`, `VERSION`).
+**Filename matters.** The updater scans `/mnt/{extsd,usb1,usbotg}[/temp]/` for the
+**exact name `can_tk668_bmw.mce`** (libzkgui `.rodata` @0x2cc09c). The old output
+`can_tk668_bmw_0x32E.mce` was simply never found — that is the "won't upload at
+all". The file is now built under the correct name.
+
+**Build stamp.** Header `@0x34` reads `202604040947` — one month past the running
+app (`T113-01-02-20260304-01`), so it can't be read as a downgrade. The integer
+version `@0x44` is left at `20` (base value); the co-processor's own reject,
+`mcu_update_error2`, is a *hardware/model* mismatch, not a recency check. If a
+flash still reports a version mismatch, set `VERSION` in `mods/patch_canbus.py`.
 
 **Flash** — canbus firmware update (USB or the in-app updater), **only after** the
-app image is confirmed working and the version gate allows it.
+app image is confirmed working.
 
 **Recovery** — re-flash the **stock** `can_tk668_bmw.mce` from
 `references/old version 20241107BM113.zip`.
@@ -64,7 +104,7 @@ too early/late, rebuild with different values in `mods/patch_canbus.py`
 | file | patched | detail |
 |---|---|---|
 | `lib/libzkgui.so` (in the img) | 2 ARM hooks + a 224 B RWX segment | `mainActivity::onTouchEvent` @0x1ee878 and `::onTimer` @0x1fad48 → code cave @0x6808e4; state = the LCD backlight |
-| `can_tk668_bmw_0x32E.mce` | 49 bytes | hook @0x08000852 → cave @0x0800ba0c (0x32E threshold + hysteresis); NOP @0x080008c0 (kills the 0x202 arm); checksum @0x74 recomputed |
+| `can_tk668_bmw.mce` | 49 payload bytes + header | hook @0x08000852 → cave @0x0800ba0c (0x32E threshold + hysteresis); NOP @0x080008c0 (kills the 0x202 arm); checksum @0x74 recomputed; build stamp @0x34 → `202604040947` |
 
 Backups: `build/libzkgui.so.orig` (untouched libzkgui); stock `can_tk668_bmw.mce`
 lives in the old-version zip.

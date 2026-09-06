@@ -19,7 +19,9 @@ from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
 
 ZIP = r'references/old version 20241107BM113.zip'
 MEMBER = '20241107BM113/can_tk668_bmw.mce'
-OUT = r'build/can_tk668_bmw_0x32E.mce'
+# The updater only scans /mnt/{extsd,usb1,usbotg}[/temp]/ for this EXACT name
+# (libzkgui .rodata @0x2cc09c). A renamed file "won't upload" — it is never found.
+OUT = r'build/can_tk668_bmw.mce'
 
 BASE = 0x08000000
 HOOK       = 0x08000852     # movw r2,#0x267   (40 f2 67 22)
@@ -29,7 +31,18 @@ CAVE       = 0x0800ba0c     # inside a 30 KB run of 0x00
 STATE      = 0x20002b6c     # decoded vehicle-state struct; +2 = Ill_Status
 NIGHT_MAX  = 2              # ambient byte0 <= this -> night
 DAY_MIN    = 4              # ambient byte0 >= this -> day   (3 = hold)
-VERSION    = None           # None = keep; int = write to header 0x44
+
+# .mce header build stamp @0x34, "YYYYMMDDHHMM" (12 ASCII). The 2024-11 base reads
+# "202410310947". The community app this device runs is `T113-01-02-20260304-01`
+# (libzkgui @0x2cc4ec) -> 2026-03-04; per the user, stamp this one month newer so it
+# never reads as a downgrade.  None = keep the base stamp.
+BUILD_DATE = '202604040947'
+DATE_OFF   = 0x34
+# u16 @0x44 (base = 20). Not touched: the co-processor's reject is
+# "software-hardware version mismatch" (model/board, not recency) and the device's
+# current integer is unknown — a blind bump could break a good flash. Set an int
+# here only if a flash reports a version mismatch after the rename + date bump.
+VERSION    = None
 
 ks = Ks(KS_ARCH_ARM, KS_MODE_THUMB | KS_MODE_LITTLE_ENDIAN)
 cs = Cs(CS_ARCH_ARM, CS_MODE_THUMB | CS_MODE_LITTLE_ENDIAN)
@@ -125,12 +138,16 @@ wr(HOOK, bw)
 # ---- patch B: NOP the 0x202 arm ----
 wr(ARM_0x202, bytes.fromhex('00bf'))       # nop
 
-# ---- write payload back, fix checksum + optional version ----
+# ---- write payload back, fix checksum + header stamps ----
 raw[hdr_len:hdr_len + plen] = FW
 new_csum = sum(FW) & 0xffffffff
-struct.pack_into('<I', raw, 0x74, new_csum)
+struct.pack_into('<I', raw, 0x74, new_csum)   # @0x74 = sum(payload) only; header edits below don't affect it
 if VERSION is not None:
     struct.pack_into('<H', raw, 0x44, VERSION)
+old_date = bytes(raw[DATE_OFF:DATE_OFF + 12])
+if BUILD_DATE is not None:
+    assert len(BUILD_DATE) == 12 and BUILD_DATE.isdigit(), "BUILD_DATE must be 12 digits YYYYMMDDHHMM"
+    raw[DATE_OFF:DATE_OFF + 12] = BUILD_DATE.encode('ascii')
 
 open(OUT, 'wb').write(raw)
 
@@ -138,6 +155,8 @@ open(OUT, 'wb').write(raw)
 print(f"in  checksum 0x{orig_csum:08x}  ->  out 0x{new_csum:08x}")
 print(f"version @0x44 = 0x{struct.unpack_from('<H', raw, 0x44)[0]:x}  (kept)" if VERSION is None
       else f"version @0x44 -> 0x{VERSION:x}")
+print(f"build stamp @0x34 = {old_date.decode('ascii', 'replace')} -> "
+      f"{bytes(raw[DATE_OFF:DATE_OFF + 12]).decode('ascii', 'replace')}")
 print(f"wrote {OUT}  ({len(raw)} bytes, payload_len 0x{plen:x})\n")
 
 print(f"[hook @0x{HOOK:x}]")
