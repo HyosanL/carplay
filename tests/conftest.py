@@ -23,6 +23,15 @@ def ui_img() -> bytes:
 
 
 @pytest.fixture(scope="session")
+def patched_mce() -> Path:
+    """The 0x32E-patched canbus firmware (2024-11 base, original date stamp)."""
+    p = REPO / "build" / "mce-origdate" / "can_tk668_bmw.mce"
+    if not p.exists():
+        pytest.skip("run `python mods/patch_canbus.py` to build the patched .mce")
+    return p
+
+
+@pytest.fixture(scope="session")
 def old_update_img() -> bytes:
     """Third real ZKSWEV image (2024-11-07), bundled inside the old-version FW zip."""
     import zipfile

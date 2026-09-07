@@ -20,6 +20,11 @@ include = ["zkfw*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# unicorn 2.1 on Windows raises a benign SEH access-violation during engine
+# init that it handles internally; faulthandler would print a scary traceback
+# for it on every emu/ test. Disable the plugin — the emulator tests still
+# assert correctness normally.
+addopts = ["-p", "no:faulthandler"]
 markers = [
     "slow: full-image round trips (minutes); skip with -m 'not slow'",
 ]
