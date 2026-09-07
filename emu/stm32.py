@@ -119,10 +119,16 @@ class Stm32Core:
             self.unhandled_mmio.append(("w", address, size, self.get_reg("pc")))
 
     # --- execution ------------------------------------------------------
-    def call(self, addr: int, *, r0=0, r1=0, r2=0, r3=0,
-             stack_top=0x20002FE8, max_insns=100_000) -> int:
-        for name, val in (("r0", r0), ("r1", r1), ("r2", r2), ("r3", r3),
-                          ("sp", stack_top), ("lr", _SENTINEL | 1)):
+    def call(self, addr: int, *, stack_top=0x20002FE8, max_insns=100_000,
+             **regs: int) -> int:
+        """Run the function at `addr` to the SRAM sentinel, return r0.
+
+        `regs` seeds any registers by name (``r0=…``, ``r4=…``, …); everything
+        not named is left as-is. SP is set to `stack_top`, LR to the sentinel.
+        """
+        self.set_reg("sp", stack_top)
+        self.set_reg("lr", _SENTINEL | 1)
+        for name, val in regs.items():
             self.set_reg(name, val)
         self.uc.emu_start(addr | 1, _SENTINEL, count=max_insns)
         return self.get_reg("r0")
