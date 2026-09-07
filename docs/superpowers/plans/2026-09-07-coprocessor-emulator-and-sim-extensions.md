@@ -8,6 +8,13 @@
 
 **Tech Stack:** Python 3.12, `unicorn` (pip), `capstone` (already present), Pillow (already present), pytest.
 
+## Progress (2026-09-07)
+
+- **Task 1 DONE** — `emu/stm32.py` (`Stm32Core`), `tests/test_emu_stm32.py`, `requirements-dev.txt`, `patched_mce` fixture. Commit `23e2d12`. Notes: `call()` takes `**regs` (seed any register by name); the sentinel lives in high SRAM (`0x2000FF00`), no extra `mem_map` — mapping a low page segfaults unicorn on Windows. `pyproject.toml` disables the pytest faulthandler plugin (benign unicorn SEH on init).
+- **Task 2 DONE** — `tests/test_emu_patch.py`, 10 tests green. The `0x32E` threshold / hysteresis / `0x202`-dead / fall-through all verified against `build/mce-origdate/can_tk668_bmw.mce`. Patched hook bytes at `0x08000852` = `0b f0 db b8`. Commit `66f6913`.
+- **Task 3 DONE** — `emu/frames.py` + `tests/test_emu_frames.py`, 4 green. Commit `69a26ee`. The live-framer cross-check is deferred to Task 4 (needs the USART model).
+- **RESUME AT Task 4.** 57 tests pass (`-m "not slow"`). Fresh session recommended — Task 4 is exploratory.
+
 ## Global Constraints
 
 - Python interpreter: `C:\Users\User\AppData\Local\Programs\Python\Python312\python.exe` (bare `python` may hit the Windows Store stub).
