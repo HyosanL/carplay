@@ -90,6 +90,20 @@ def pack(in_dir: str | Path, img_path: str | Path, *, mod_time: int | None = Non
     Path(img_path).write_bytes(img)
 
 
+def extract_sqfs(img_path: str | Path, sqfs_path: str | Path) -> dict:
+    """Write the payload as a plain mountable SquashFS (real `hsqs` superblock
+    reconstructed from the header mirror). For `mount -o loop` / `unsquashfs -s`
+    sanity checks in a Linux VM."""
+    data = Path(img_path).read_bytes()
+    hdr, payload = container.parse(data)
+    fixed = sr.reconstruct_superblock(
+        payload, inode_count=hdr.inode_count, mod_time=hdr.mod_time,
+        block_size=hdr.block_size)
+    Path(sqfs_path).write_bytes(fixed)
+    return {"size": len(fixed), "inode_count": hdr.inode_count,
+            "block_size": hdr.block_size, "mod_time": hdr.mod_time}
+
+
 def wrap_sqfs(sqfs_path: str | Path, img_path: str | Path, *,
               mod_time: int | None = None) -> dict:
     """Wrap a real `mksquashfs` output into a device `.img`.

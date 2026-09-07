@@ -69,6 +69,16 @@ SSH `127.0.0.1:2222` (`user` / `user`).
 ```bash
 sudo apt-get update && sudo apt-get install -y squashfs-tools   # mksquashfs 4.5
 
+# FIRST: does the kernel mount what zkfw already builds?  (the test Windows can't run)
+#   host:  python -m zkfw sqfs build/UI-carswap.img C:\Shared\carswap.sqfs
+mkdir -p /tmp/m
+sudo mount -o loop,ro /media/sf_Shared/carswap.sqfs /tmp/m   # errors here => writer is the bug
+sudo tar -C /tmp/m -cf /dev/null . && echo "kernel read every file OK"
+sudo umount /tmp/m
+unsquashfs -s /media/sf_Shared/carswap.sqfs                  # compare comp / flags / block size
+#   mounts + reads clean -> zkfw's writer is fine; the sealed .img should just flash.
+#   mount or read fails  -> rebuild with mksquashfs below.
+
 # tree/ = the unpacked image (from: python -m zkfw unpack <vendor>.img tree)
 mksquashfs tree out.sqfs \
     -comp xz -b 131072 -Xdict-size 128K \

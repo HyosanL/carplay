@@ -31,6 +31,11 @@ def main(argv: list[str] | None = None) -> int:
     p_wrap.add_argument("--mod-time", type=int, default=None,
                         help="override the squashfs mod_time (default: keep it)")
 
+    p_sqfs = sub.add_parser(
+        "sqfs", help="dump a .img's payload as a plain mountable .sqfs (VM sanity checks)")
+    p_sqfs.add_argument("img")
+    p_sqfs.add_argument("sqfs")
+
     p_ftu = sub.add_parser("ftu", help="decode/encode .ftu layout files")
     ftu_sub = p_ftu.add_subparsers(dest="ftu_cmd", required=True)
     p_fd = ftu_sub.add_parser("decode")
@@ -62,6 +67,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrapped {args.sqfs} -> {args.img}  "
               f"({report['files']} files, {report['dirs']} dirs, "
               f"{report['size_out']} bytes, inode_count={report['inode_count']})")
+        return 0
+    if args.cmd == "sqfs":
+        report = image.extract_sqfs(args.img, args.sqfs)
+        print(f"{args.img} -> {args.sqfs}  ({report['size']} bytes, "
+              f"inode_count={report['inode_count']}, block_size={report['block_size']})")
         return 0
     if args.cmd == "ftu" and args.ftu_cmd == "decode":
         text = json.dumps(_ftu.decode(args.ftu_file).data, indent=2, ensure_ascii=False)
