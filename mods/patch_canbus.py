@@ -13,7 +13,7 @@ The existing change-detect + "send serial type 0x8d" path is untouched.
 CAN filter is wide open (ID=0/mask=0), so 0x32E already reaches the decoder.
 .mce checksum @0x74 = 32-bit additive sum of the payload; recomputed here.
 """
-import sys, struct, zipfile
+import os, struct, zipfile
 from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB, KS_MODE_LITTLE_ENDIAN
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN
 
@@ -21,7 +21,12 @@ ZIP = r'references/old version 20241107BM113.zip'
 MEMBER = '20241107BM113/can_tk668_bmw.mce'
 # The updater only scans /mnt/{extsd,usb1,usbotg}[/temp]/ for this EXACT name
 # (libzkgui .rodata @0x2cc09c). A renamed file "won't upload" — it is never found.
-OUT = r'build/can_tk668_bmw.mce'
+# Two variants are written so the device can decide whether the header stamp matters:
+#   build/mce-origdate/can_tk668_bmw.mce  -- @0x34 left at the 2024-11 value (try first)
+#   build/mce-newdate/can_tk668_bmw.mce   -- @0x34 = 202604040947 (one month past the app)
+# Each dir holds the file under the exact scanned name; copy one to the USB as-is.
+OUT_DIR = r'build'
+OUT_NAME = 'can_tk668_bmw.mce'
 
 BASE = 0x08000000
 HOOK       = 0x08000852     # movw r2,#0x267   (40 f2 67 22)
@@ -33,15 +38,16 @@ NIGHT_MAX  = 2              # ambient byte0 <= this -> night
 DAY_MIN    = 4              # ambient byte0 >= this -> day   (3 = hold)
 
 # .mce header build stamp @0x34, "YYYYMMDDHHMM" (12 ASCII). The 2024-11 base reads
-# "202410310947". The community app this device runs is `T113-01-02-20260304-01`
-# (libzkgui @0x2cc4ec) -> 2026-03-04; per the user, stamp this one month newer so it
-# never reads as a downgrade.  None = keep the base stamp.
-BUILD_DATE = '202604040947'
-DATE_OFF   = 0x34
+# "202410310947"; the community app this device runs is `T113-01-02-20260304-01`
+# (libzkgui @0x2cc4ec) -> 2026-03-04.
+DATE_OFF = 0x34
+DATE_BASE = '202410310947'      # variant "origdate"
+DATE_NEW  = '202604040947'      # variant "newdate" — one month past the app
+VARIANTS = {'origdate': DATE_BASE, 'newdate': DATE_NEW}
 # u16 @0x44 (base = 20). Not touched: the co-processor's reject is
 # "software-hardware version mismatch" (model/board, not recency) and the device's
 # current integer is unknown — a blind bump could break a good flash. Set an int
-# here only if a flash reports a version mismatch after the rename + date bump.
+# here only if a flash reports a version mismatch.
 VERSION    = None
 
 ks = Ks(KS_ARCH_ARM, KS_MODE_THUMB | KS_MODE_LITTLE_ENDIAN)
@@ -138,28 +144,32 @@ wr(HOOK, bw)
 # ---- patch B: NOP the 0x202 arm ----
 wr(ARM_0x202, bytes.fromhex('00bf'))       # nop
 
-# ---- write payload back, fix checksum + header stamps ----
+# ---- write payload back, fix checksum + optional version ----
 raw[hdr_len:hdr_len + plen] = FW
 new_csum = sum(FW) & 0xffffffff
-struct.pack_into('<I', raw, 0x74, new_csum)   # @0x74 = sum(payload) only; header edits below don't affect it
+struct.pack_into('<I', raw, 0x74, new_csum)   # @0x74 = sum(payload) only; header date below doesn't affect it
 if VERSION is not None:
     struct.pack_into('<H', raw, 0x44, VERSION)
-old_date = bytes(raw[DATE_OFF:DATE_OFF + 12])
-if BUILD_DATE is not None:
-    assert len(BUILD_DATE) == 12 and BUILD_DATE.isdigit(), "BUILD_DATE must be 12 digits YYYYMMDDHHMM"
-    raw[DATE_OFF:DATE_OFF + 12] = BUILD_DATE.encode('ascii')
+base_date = bytes(raw[DATE_OFF:DATE_OFF + 12]).decode('ascii', 'replace')
 
-open(OUT, 'wb').write(raw)
-
-# ---- verify ----
 print(f"in  checksum 0x{orig_csum:08x}  ->  out 0x{new_csum:08x}")
-print(f"version @0x44 = 0x{struct.unpack_from('<H', raw, 0x44)[0]:x}  (kept)" if VERSION is None
-      else f"version @0x44 -> 0x{VERSION:x}")
-print(f"build stamp @0x34 = {old_date.decode('ascii', 'replace')} -> "
-      f"{bytes(raw[DATE_OFF:DATE_OFF + 12]).decode('ascii', 'replace')}")
-print(f"wrote {OUT}  ({len(raw)} bytes, payload_len 0x{plen:x})\n")
+print(f"version @0x44 = 0x{struct.unpack_from('<H', raw, 0x44)[0]:x}"
+      f"{'  (kept)' if VERSION is None else ''}")
 
-print(f"[hook @0x{HOOK:x}]")
+for tag, date in VARIANTS.items():
+    assert len(date) == 12 and date.isdigit(), f"{tag}: date must be 12 digits YYYYMMDDHHMM"
+    variant = bytearray(raw)
+    variant[DATE_OFF:DATE_OFF + 12] = date.encode('ascii')
+    outdir = os.path.join(OUT_DIR, f'mce-{tag}')
+    os.makedirs(outdir, exist_ok=True)
+    outp = os.path.join(outdir, OUT_NAME)
+    with open(outp, 'wb') as f:
+        f.write(variant)
+    r2 = open(outp, 'rb').read()
+    assert (sum(r2[0x80:0x80 + plen]) & 0xffffffff) == struct.unpack_from('<I', r2, 0x74)[0]
+    print(f"  wrote {outp}  (stamp @0x34 {base_date} -> {date}, checksum OK)")
+
+print(f"\n[hook @0x{HOOK:x}]")
 for ins in cs.disasm(rd(HOOK, 4), HOOK):
     print(f"  0x{ins.address:x}: {ins.mnemonic} {ins.op_str}")
 print(f"[0x202 arm @0x{ARM_0x202:x}]")
@@ -169,8 +179,3 @@ print(f"[cave @0x{CAVE:x}]")
 for ins in cs.disasm(bytes(cave_blob[:code_len]), CAVE):
     print(f"  0x{ins.address:x}: {ins.mnemonic} {ins.op_str}")
 print(f"  0x{LIT:x}: .word 0x{STATE:08x}")
-
-# re-check checksum of the file we wrote
-r2 = open(OUT, 'rb').read()
-assert (sum(r2[0x80:0x80 + plen]) & 0xffffffff) == struct.unpack_from('<I', r2, 0x74)[0]
-print("\nchecksum verified on written file OK")

@@ -125,26 +125,34 @@ libzkgui `.rodata` (0x2cc09c…) lists the only paths the updater scans:
 /mnt/usbotg/can_tk668_bmw.mce     /mnt/extsd/temp/can_tk668_bmw.mce
 ```
 
-— the **exact name `can_tk668_bmw.mce`**. The old `build/can_tk668_bmw_0x32E.mce`
-was never found, hence "the upload doesn't even start". `mods/patch_canbus.py` now
-writes `build/can_tk668_bmw.mce`.
+— the **exact name `can_tk668_bmw.mce`**. The old `can_tk668_bmw_0x32E.mce` was
+never found, hence "the upload doesn't even start". `mods/patch_canbus.py` now
+writes two variants, each under that name:
 
-**Header stamps** (no header checksum — only `@0x74` = `sum(payload)`):
+- `build/mce-origdate/can_tk668_bmw.mce` — header vs stock: **only** `@0x74` +
+  the 49 patch bytes. Try first.
+- `build/mce-newdate/can_tk668_bmw.mce` — above **+** `@0x34` bumped.
+
+**`.mce` header** (no header checksum — only `@0x74` = `sum(payload)`):
 
 | off | field | base (2024-11) | our build |
 |---|---|---|---|
+| `0x00` | u32 | `4` | unchanged |
+| `0x04` | magic | `55aa55aa` | unchanged |
 | `0x0C` | model | `d4500a_08` | unchanged (board match) |
-| `0x34` | build stamp `YYYYMMDDHHMM` | `202410310947` | **`202604040947`** — 1 month past the running app `T113-01-02-20260304-01` |
+| `0x34` | build stamp `YYYYMMDDHHMM` | `202410310947` | origdate: kept · newdate: `202604040947` |
 | `0x44` | u16 version | `20` | `20` (kept) |
 | `0x46` | u16 (board/proto id) | `138` | unchanged |
 | `0x74` | `sum(payload)` u32 | — | recomputed |
+| `0x7C` | record count | `2859` | unchanged (in-place patch, same length) |
 
-The co-processor's own reject string is `mcu_update_error2` = "MCU software-hardware
-version **mismatch**" — a board/hardware check, not a recency gate; nothing in
-libzkgui compares canbus recency before sending. So the rename + newer stamp
-should be enough. If a flash still fails on version, set `VERSION` in the patcher
-(`0x44`) and/or get the **current** `can_tk668_bmw.mce` from the vendor (the OTA
-`.mce` URLs all serve the same 322 MB junk) to re-patch from a matching base.
+`.mce` has **no MD5 seal and no filesystem**, so it can't fail for the `.img`'s
+two reasons. `mcu_update_error2` ("MCU software-hardware version **mismatch**") is
+a board check, not recency; nothing in libzkgui compares canbus recency before
+sending. If **both** variants are refused, the co-processor bootloader is
+validating the firmware body itself → get the vendor's **current**
+`can_tk668_bmw.mce` (OTA `.mce` URLs all serve the same 322 MB junk) and re-patch
+from that. `VERSION` in the patcher sets `@0x44` if it ever comes to that.
 
 This `.mce` is still the **2024-11 firmware code** + the `0x32E` patch — only the
 day/night decode changed; if the co-processor protocol moved on since then,

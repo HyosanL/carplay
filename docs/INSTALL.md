@@ -69,7 +69,7 @@ with `python -m zkfw wrap out.sqfs out.img` — full recipe in
 
 ---
 
-## 2. `build/can_tk668_bmw.mce` — canbus co-processor firmware
+## 2. canbus co-processor firmware — two variants to try
 
 **Effect** — day/night now follows K-CAN **`0x32E` byte 0** (rain-light-sensor
 ambient: `0` = dark … `~16` = bright): `≤ 2` → night, `≥ 4` → day, `3` → hold.
@@ -77,18 +77,26 @@ The headlight switch no longer affects the screen. Reacts to real ambient light
 instantly — no more staying dimmed ~2 min after a tunnel.
 
 **Filename matters.** The updater scans `/mnt/{extsd,usb1,usbotg}[/temp]/` for the
-**exact name `can_tk668_bmw.mce`** (libzkgui `.rodata` @0x2cc09c). The old output
-`can_tk668_bmw_0x32E.mce` was simply never found — that is the "won't upload at
-all". The file is now built under the correct name.
+**exact name `can_tk668_bmw.mce`** (libzkgui `.rodata` @0x2cc09c). The old
+`can_tk668_bmw_0x32E.mce` was never found — that was the "won't upload at all".
+Both variants below sit under the correct name in their own folder; copy one to
+the USB stick as-is.
 
-**Build stamp.** Header `@0x34` reads `202604040947` — one month past the running
-app (`T113-01-02-20260304-01`), so it can't be read as a downgrade. The integer
-version `@0x44` is left at `20` (base value); the co-processor's own reject,
-`mcu_update_error2`, is a *hardware/model* mismatch, not a recency check. If a
-flash still reports a version mismatch, set `VERSION` in `mods/patch_canbus.py`.
+| file | header vs stock | when |
+|---|---|---|
+| `build/mce-origdate/can_tk668_bmw.mce` | only `@0x74` checksum + the 49 patch bytes — nothing else | **try this first.** If the filename was the only blocker, this flashes. |
+| `build/mce-newdate/can_tk668_bmw.mce` | above **+** `@0x34` build stamp `202410310947` → `202604040947` | if `origdate` is refused as too old / a downgrade |
 
-**Flash** — canbus firmware update (USB or the in-app updater), **only after** the
-app image is confirmed working.
+`.mce` has **no MD5 seal and no filesystem** — it's raw STM32 firmware behind an
+`04 00 00 00 / 55aa55aa` header whose only integrity field is `@0x74 =
+sum(payload)` (recomputed). So it can't fail for the `.img`'s reasons. If *both*
+variants are refused, the co-processor bootloader is checking the firmware itself
+→ we need the vendor's current `can_tk668_bmw.mce` to re-patch. The integer
+version `@0x44` is left at `20`; `mcu_update_error2` ("software-hardware version
+mismatch") is a board check, not recency.
+
+**Flash** — canbus firmware update (USB or in-app), **only after** the app image
+is confirmed working. Note the panel versions (System/App/Mcu/Car/Canbus) first.
 
 **Recovery** — re-flash the **stock** `can_tk668_bmw.mce` from
 `references/old version 20241107BM113.zip`.
@@ -104,7 +112,7 @@ too early/late, rebuild with different values in `mods/patch_canbus.py`
 | file | patched | detail |
 |---|---|---|
 | `lib/libzkgui.so` (in the img) | 2 ARM hooks + a 224 B RWX segment | `mainActivity::onTouchEvent` @0x1ee878 and `::onTimer` @0x1fad48 → code cave @0x6808e4; state = the LCD backlight |
-| `can_tk668_bmw.mce` | 49 payload bytes + header | hook @0x08000852 → cave @0x0800ba0c (0x32E threshold + hysteresis); NOP @0x080008c0 (kills the 0x202 arm); checksum @0x74 recomputed; build stamp @0x34 → `202604040947` |
+| `can_tk668_bmw.mce` (both variants) | 49 payload bytes + header | hook @0x08000852 → cave @0x0800ba0c (0x32E threshold + hysteresis); NOP @0x080008c0 (kills the 0x202 arm); checksum @0x74 recomputed. `mce-newdate` also: build stamp @0x34 → `202604040947` |
 
 Backups: `build/libzkgui.so.orig` (untouched libzkgui); stock `can_tk668_bmw.mce`
 lives in the old-version zip.

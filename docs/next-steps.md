@@ -42,17 +42,23 @@ hand-rolled one. Host: stage the tree but keep the patched `libzkgui.so` (don't
 copy `libzkgui.so.orig` over it); then the same VM `mksquashfs` + host `zkfw
 wrap` as A1.
 
-### A3. `build/can_tk668_bmw.mce` — canbus, **only after the app image is confirmed working**
+### A3. canbus `.mce` — **only after the app image is confirmed working**
 
-- Copy to the USB stick **keeping the name exactly `can_tk668_bmw.mce`**.
-- **Before** flashing: note the **System / App / Mcu / Car / Canbus** versions
-  from the firmware panel. Send them to me.
-- Flash via the canbus firmware update.
-  - **"version mismatch" / refuses** → send me the message + the versions above;
-    I'll set the integer version field.
-  - **Flashes OK** → road-test day/night. Switches too early or too late → tell
-    me the behaviour and I'll retune the `2` / `4` ambient thresholds
-    (`mods/patch_canbus.py`, `NIGHT_MAX` / `DAY_MIN`).
+Two variants, each already named `can_tk668_bmw.mce` in its folder — copy one to
+the USB as-is (no rename):
+
+1. **`build/mce-origdate/can_tk668_bmw.mce`** first — stock + the `0x32E` patch +
+   recomputed checksum, nothing else changed. If the filename was the only
+   blocker, this flashes.
+2. **`build/mce-newdate/can_tk668_bmw.mce`** — same, plus build stamp bumped to
+   `202604040947`. Use if `origdate` is refused as a downgrade / too old.
+
+- **Before** flashing: note **System / App / Mcu / Car / Canbus** from the
+  firmware panel → send them to me.
+- **Both refused** → send me the exact message; the co-processor is checking the
+  firmware body and we need the vendor's current `.mce` to re-patch.
+- **Flashes OK** → road-test day/night. Too early / too late → tell me the
+  behaviour, I retune `NIGHT_MAX` / `DAY_MIN` in `mods/patch_canbus.py`.
 - Recovery: re-flash the stock `can_tk668_bmw.mce` from
   `references/old version 20241107BM113.zip`.
 
