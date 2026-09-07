@@ -1,7 +1,17 @@
 # Next steps — 2026-09-07
 
-Two root causes found and fixed (commit `462cb5c`); nothing is verified on the
-device yet. Order matters: **app image first, confirm it boots, then the `.mce`.**
+Both upload blockers are fixed **and** the app image is now built the right way:
+
+- **MD5 seal** — `zkfw` recomputes it (commits `462cb5c`, `cbb889b`).
+- **kernel mount** — `zkfw`'s own SquashFS writer is *not* kernel-mountable
+  (confirmed in the VM). `build/UI-carswap.img` was **rebuilt from real
+  `mksquashfs`** and verified: mounts in a live kernel, all 958 files readable,
+  structure byte-identical to the vendor (flags `0xC0`, 63 fragments, no xz
+  options record), MD5 seal valid, only the 2 carinfo tiles changed.
+- **`.mce`** — correct filename + build stamp.
+
+Nothing is verified **on the device** yet. Order: **app image first, confirm it
+boots, then the `.mce`.**
 
 Background: [`img-seal-and-repack.md`](img-seal-and-repack.md) ·
 [`INSTALL.md`](INSTALL.md).
@@ -12,21 +22,25 @@ Background: [`img-seal-and-repack.md`](img-seal-and-repack.md) ·
 
 ### A1. `build/UI-carswap.img` (do this first — lowest risk)
 
-Only two PNG files differ from the image the device already runs; zero binary
-patching. Normal USB app-image update.
+Real-`mksquashfs` image, MD5-sealed. Only the 2 car-tile PNGs differ from the
+image the device already runs; zero binary patching. Normal USB app-image update.
 
-- **Installs OK** → the MD5-seal fix works. Go to A2 / B.
-- **"업그레이드 패키지 형식 오류" again** → tell me. Something beyond the seal
-  (I'd want a photo of the exact message + which slot/method).
-- **Installs, but the GUI doesn't come up** → USB-recover with any vendor image
+- **Installs + boots** → both fixes confirmed. Go to A2 / A3.
+- **"업그레이드 패키지 형식 오류" again** → tell me (photo of the message + which
+  slot/method). The seal is provably correct, so this would be new information.
+- **Installs but the GUI doesn't come up** → USB-recover with any vendor image
   (`references/User Configurated Version(UI).img`, `Original Version 260309.img`,
-  or the OTA `.img`). Then the kernel can't mount our hand-rolled SquashFS →
-  do section **C** before trying again.
+  or the OTA `.img`), then tell me — we'd compare our `mksquashfs` flags against
+  the vendor more closely (`unsquashfs -s`).
 
 ### A2. `build/UI-carswap-screenoff.img` (optional, only if A1 worked)
 
 Same tiles **+** long-press-home → screen off. Riskier: it patches
 `libzkgui.so` (adds an RWX segment). Same recovery path as A1.
+**Rebuild it the mksquashfs way too** — the copy in `build/` is still the old
+hand-rolled one. Host: stage the tree but keep the patched `libzkgui.so` (don't
+copy `libzkgui.so.orig` over it); then the same VM `mksquashfs` + host `zkfw
+wrap` as A1.
 
 ### A3. `build/can_tk668_bmw.mce` — canbus, **only after the app image is confirmed working**
 
@@ -44,49 +58,35 @@ Same tiles **+** long-press-home → screen off. Riskier: it patches
 
 ---
 
-## B. Ubuntu VM — finish the setup you started
+## B. Ubuntu VM repack — DONE for `UI-carswap.img`, repeat per image
 
-VirtualBox 7.1.10 + Ubuntu 22.04.5 LTS `.ova`, share `C:\Shared`,
-PuTTY `127.0.0.1:2222` (`user` / `user`).
-
-```bash
-sudo apt-get update && sudo apt-get install -y squashfs-tools
-```
-
-Then the **kernel mount test** — the one check Windows can't do:
+The VM (`~/Shared` = `C:\Shared`, PuTTY `127.0.0.1:2222`) is set up and
+`mksquashfs` 4.5 confirmed. `UI-carswap.img` is already rebuilt this way. For any
+other image (screen-off, EVO theme, a re-tune):
 
 ```
-# on the host:
-python -m zkfw sqfs build/UI-carswap.img C:\Shared\carswap.sqfs
+# HOST (git-bash, in d:\carplay) — stage the tree:
+rm -rf /c/Shared/tree && cp -r build/tree /c/Shared/tree
+cp build/libzkgui.so.orig /c/Shared/tree/lib/libzkgui.so   # tiles-only; SKIP for screen-off/EVO
+rm -f /c/Shared/tree/.zkfw-meta.json
 ```
 ```bash
-# in the VM:
-mkdir -p /tmp/m
-sudo mount -o loop,ro /media/sf_Shared/carswap.sqfs /tmp/m   # error here = our writer is the bug
-sudo tar -C /tmp/m -cf /dev/null . && echo "read every file OK"
+# VM (PuTTY):
+rm -rf /tmp/tree && cp -r ~/Shared/tree /tmp/tree && cd /tmp
+mksquashfs tree out.sqfs -comp xz -b 131072 -Xdict-size 128K -all-root -noappend -no-progress
+sudo umount /tmp/m 2>/dev/null; rm -rf /tmp/m; mkdir /tmp/m
+sudo mount -o loop,ro /tmp/out.sqfs /tmp/m && echo MOUNTED   # must print MOUNTED
+sudo find /tmp/m -type f | wc -l                             # must be 958
 sudo umount /tmp/m
-unsquashfs -s /media/sf_Shared/carswap.sqfs
-```
-
-- **Mounts + reads clean** → our SquashFS is fine; A1 failing (if it did) is
-  something else.
-- **Fails** → section C is required for every image bigger than a PNG swap.
-
-## C. Real `mksquashfs` repack (if B shows our writer is bad, or A1's GUI won't boot)
-
-Full recipe in [`img-seal-and-repack.md`](img-seal-and-repack.md). Short form,
-in the VM:
-
-```bash
-python3 -m zkfw unpack "<vendor>.img" tree      # or copy build/tree from the host
-mksquashfs tree out.sqfs -comp xz -b 131072 -Xdict-size 128K \
-    -no-xattrs -all-root -noappend -no-progress
-sudo mount -o loop,ro out.sqfs /tmp/m && ls /tmp/m && sudo umount /tmp/m
+cp /tmp/out.sqfs ~/Shared/out.sqfs
 ```
 ```
-# back on the host:
-python -m zkfw wrap out.sqfs build/UI-from-mksquashfs.img
+# HOST — seal + wrap:
+python -m zkfw wrap /c/Shared/out.sqfs build/<name>.img
 ```
+
+`zkfw wrap` runs the device's CRC+MD5 gate on the result. Full notes + the
+"if still refused" table: [`img-seal-and-repack.md`](img-seal-and-repack.md).
 
 ---
 

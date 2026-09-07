@@ -57,47 +57,48 @@ nails down.
 
 # Repacking with real `mksquashfs` (VM route)
 
-`zkfw`'s SquashFS writer is hand-rolled. Two independent Python readers accept its
-output and its xz matches the vendor (LZMA2, 128 KiB dict, CRC32), but it has
-never been mounted by a real Linux kernel. For anything bigger than a PNG swap,
-build the SquashFS with the real tool in a Linux VM and let `zkfw` only do the
-seal + header.
+**2026-09-07 — CONFIRMED: `zkfw`'s hand-rolled SquashFS writer is not
+kernel-mountable.** In the VM, `mount -t squashfs -o loop` on a `zkfw sqfs` dump
+fails ("bad superblock", no dmesg detail); `unsquashfs -s` still reads it, so two
+Python readers + `unsquashfs`'s lenient parser are not enough. A real `mksquashfs`
+image from the same tree mounts, `find` walks all 958 files, `cat` reads them.
+So: **build every image with `mksquashfs` in the VM; `zkfw` only seals + wraps.**
+`zkfw pack` on Windows is now for round-trip tests, not for images to flash.
 
-**VM:** VirtualBox 7.1.10 + Ubuntu 22.04.5 LTS OVA, host↔guest share `C:\Shared`,
-SSH `127.0.0.1:2222` (`user` / `user`).
+**VM:** VirtualBox 7.1.10 + Ubuntu 22.04.5 LTS OVA, host↔guest share mounted at
+`~/Shared` (`= C:\Shared`), SSH `127.0.0.1:2222` (`user` / `user`).
+`mksquashfs` 4.5 is preinstalled (else `sudo apt-get install -y squashfs-tools`).
 
+**Host** — stage the tree (Windows, git-bash):
 ```bash
-sudo apt-get update && sudo apt-get install -y squashfs-tools   # mksquashfs 4.5
+rm -rf /c/Shared/tree && cp -r build/tree /c/Shared/tree
+cp build/libzkgui.so.orig /c/Shared/tree/lib/libzkgui.so   # tiles-only build; omit for screen-off
+rm -f /c/Shared/tree/.zkfw-meta.json                        # must not be packed
+```
 
-# FIRST: does the kernel mount what zkfw already builds?  (the test Windows can't run)
-#   host:  python -m zkfw sqfs build/UI-carswap.img C:\Shared\carswap.sqfs
-mkdir -p /tmp/m
-sudo mount -o loop,ro /media/sf_Shared/carswap.sqfs /tmp/m   # errors here => writer is the bug
-sudo tar -C /tmp/m -cf /dev/null . && echo "kernel read every file OK"
+**VM** — build + kernel-check (a vboxsf share can't back a loop device, so copy to `/tmp`):
+```bash
+rm -rf /tmp/tree && cp -r ~/Shared/tree /tmp/tree && cd /tmp
+mksquashfs tree out.sqfs -comp xz -b 131072 -Xdict-size 128K -all-root -noappend -no-progress
+sudo umount /tmp/m 2>/dev/null; rm -rf /tmp/m; mkdir /tmp/m
+sudo mount -o loop,ro /tmp/out.sqfs /tmp/m && echo MOUNTED    # <-- must print MOUNTED
+sudo find /tmp/m -type f | wc -l                              # <-- must be 958
 sudo umount /tmp/m
-unsquashfs -s /media/sf_Shared/carswap.sqfs                  # compare comp / flags / block size
-#   mounts + reads clean -> zkfw's writer is fine; the sealed .img should just flash.
-#   mount or read fails  -> rebuild with mksquashfs below.
-
-# tree/ = the unpacked image (from: python -m zkfw unpack <vendor>.img tree)
-mksquashfs tree out.sqfs \
-    -comp xz -b 131072 -Xdict-size 128K \
-    -no-xattrs -all-root -noappend -no-progress \
-    -mkfs-time 1730000000 -all-time 1730000000
-
-# sanity: does *the kernel* mount it?  (the test zkfw can't do on Windows)
-mkdir -p /tmp/m && sudo mount -o loop,ro out.sqfs /tmp/m && ls /tmp/m && sudo umount /tmp/m
-unsquashfs -s out.sqfs        # compare block size / comp / flags to the vendor
+unsquashfs -s /tmp/out.sqfs                                   # comp xz / block 131072 / exportable
+cp /tmp/out.sqfs ~/Shared/out.sqfs
 ```
 
-Copy `out.sqfs` to the host, then:
-
-```
-python -m zkfw wrap out.sqfs build/UI-from-mksquashfs.img
+**Host** — seal + wrap:
+```bash
+python -m zkfw wrap /c/Shared/out.sqfs build/UI-carswap.img
 ```
 
 `zkfw wrap` reads `inode_count` / `mod_time` / `block_size` from the `.sqfs`
-superblock, computes the MD5 seal, and prepends the ZKSWEV header + CRC.
+superblock, computes the MD5 seal, prepends the ZKSWEV header + CRC, and re-parses
+the result through the device's gate. Flags come out as `0xC0` (no `-no-xattrs`,
+so no `0x0200`; no compressor-options record with default xz) — matching the
+vendor. Directory perms land at `0770 root:root`; the device runs as root so this
+is fine.
 
 ### If `mksquashfs` output is still refused
 
