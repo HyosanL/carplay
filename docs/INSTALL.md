@@ -37,12 +37,19 @@ tile swap.
 
 ### 1b. `build/UI-carswap-screenoff.img` — tiles + screen-off
 
-**Also contains** — `libzkgui.so` patched so that **long-pressing the ⌂ (home)
-icon ~0.7 s turns the screen off** (LCD backlight off); **tapping the monitor
-wakes it** (first tap swallowed, tap again to use the screen); iDrive buttons do
-**not** wake it. The patch converts the ELF's `PT_GNU_STACK` slot to an RWX
-`PT_LOAD` and appends 224 bytes — this is the kind of change a strict updater
-might reject.
+**Also contains** — `libzkgui.so` patched so that **long-pressing the top-left
+corner of the home screen (x < 160, y < 100) ~0.7 s turns the screen off** (LCD
+backlight off). Nothing is drawn there — on the home screen the ⌂ button lives
+in the hidden top bar, so the layout is untouched. **Touching the monitor wakes
+it**; that whole touch (down → up) is swallowed so no tile gets pressed. iDrive
+buttons do **not** wake it. Sliding out of the corner or lifting early cancels.
+The patch converts the ELF's `PT_GNU_STACK` slot to an RWX `PT_LOAD` and appends
+a small code cave — this is the kind of change a strict updater might reject.
+
+> **2026-09-13 fix** — the first screen-off build never fired: the cave used
+> DOWN=0, but FlyThings' `MotionEvent` is NONE=0 DOWN=1 UP=2 MOVE=3 CANCEL=4.
+> The caves are now run in Unicorn by `tests/test_screenoff_patch.py`
+> (long-press, cancel, timer, full wake sequence) before any flash.
 
 **Recovery** (either image) — if the GUI fails to start, re-flash any known-good
 app image:
