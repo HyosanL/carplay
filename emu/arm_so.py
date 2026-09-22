@@ -83,14 +83,35 @@ class SoCore:
         return SCRATCH
 
     # --- stubs ------------------------------------------------------------
-    def stub(self, va: int, name: str, ret: int | None = None) -> None:
-        """At link address `va`: record (name, r0, r1, r2), set r0=`ret`, return."""
+    def stub(self, va: int, name: str, ret: int | None = None, fn=None) -> None:
+        """At link address `va`: record (name, r0, r1, r2), set r0 to `ret` (or to `fn(r0, r1, r2)`
+        when a callable is given), return."""
         def hook(uc, address, size, user):
-            self.calls.append((name, *(uc.reg_read(_REGS[r]) for r in ("r0", "r1", "r2"))))
-            if ret is not None:
+            args = tuple(uc.reg_read(_REGS[r]) for r in ("r0", "r1", "r2"))
+            self.calls.append((name, *args))
+            if fn is not None:
+                r = fn(*args)
+                if r is not None:
+                    uc.reg_write(UC_ARM_REG_R0, r & 0xFFFFFFFF)
+            elif ret is not None:
                 uc.reg_write(UC_ARM_REG_R0, ret)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
         self.uc.hook_add(UC_HOOK_CODE, hook, begin=BASE + va, end=BASE + va)
+
+    def mark(self, va: int, name: str) -> None:
+        """Record reaching link address `va` (as a call event) and keep running."""
+        def hook(uc, address, size, user):
+            self.calls.append((name, uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1), 0))
+        self.uc.hook_add(UC_HOOK_CODE, hook, begin=BASE + va, end=BASE + va)
+
+    def fill_zero_words(self, lo: int, hi: int, value: int) -> None:
+        """Give every zero 32-bit word in link range [lo,hi) `value` -- e.g. un-relocated GOT slots
+        that would otherwise be dereferenced as NULL."""
+        blob = bytearray(self.uc.mem_read(BASE + lo, hi - lo))
+        for i in range(0, len(blob), 4):
+            if blob[i:i + 4] == bytes(4):
+                blob[i:i + 4] = struct.pack("<I", value)
+        self.uc.mem_write(BASE + lo, bytes(blob))
 
     def exit_at(self, va: int, name: str) -> None:
         """Reaching link address `va` = pass-through into original code; stop."""

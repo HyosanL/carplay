@@ -51,6 +51,29 @@ a small code cave — this is the kind of change a strict updater might reject.
 > The caves are now run in Unicorn by `tests/test_screenoff_patch.py`
 > (long-press, cancel, timer, full wake sequence) before any flash.
 
+> **2026-09-20 fix** — the enum-fixed build still did nothing on the device. Cause:
+> the cave armed its timer with `resetUserTimer` (`BaseApp::resetTimer`), which **no
+> code in `libzkgui.so` ever calls** and which isn't known to create a timer that was
+> never registered — so the 700 ms timer never fired. The old tests stubbed
+> `resetTimer` and asserted it was called, so they encoded the same assumption. The
+> cave now uses `registerUserTimer` / `unregisterUserTimer`, exactly what
+> `carActivity::onTouchEvent` does (DOWN registers id 0x19, UP unregisters).
+> **Where it works:** only on the **home screen**. Each activity registers its own
+> global touch listener in `onResume` and drops it in `onPause`, so long-pressing the
+> ⌂ button on Settings (or any other page) does nothing by design — don't use it as a
+> test. Still unverified on hardware: that `BrightnessHelper::backlightOff` really
+> blanks this panel (nothing in `libzkgui.so` calls it, so there is no precedent).
+
+> **Diag build (`python mods/patch_screenoff.py --diag`).** Instrumentation only, for finding
+> out *why* a flash did nothing. Each stage appends a line to `/tmp/so.log` (`arm` = long-press
+> started, `fire` = timer fired, `off` = `backlightOff` returned, `wake`), and factory code
+> **2582** becomes a USB runner: for every *mounted* stick/SD it copies the logs, writes
+> `t113_diag.txt`, copies any small stored `*.mce`, and runs `<stick>/run.sh` (output to
+> `run.out`). It runs in the background (~30 s). Full description and example scripts:
+> [`usb-runner.md`](usb-runner.md). Use: 2580 → OK (starts logcat) → reproduce (long-press the
+> home corner) → 2582 → OK → wait ~30 s → remove the stick. Rebuild without `--diag` for the
+> release image.
+
 **Recovery** (either image) — if the GUI fails to start, re-flash any known-good
 app image:
 - your current `references/User Configurated Version(UI).img`
@@ -77,6 +100,30 @@ with `python -m zkfw wrap out.sqfs out.img` — full recipe in
 ---
 
 ## 2. canbus co-processor firmware — two variants to try
+
+> **2026-09-20 device result — the `.mce` route is blocked on this unit, and it is not the file.**
+> The seller confirms **no canbus firmware after 2024-11**, so `20241107BM113`'s
+> `can_tk668_bmw.mce` *is* the current one (nothing newer to ask for). The **stock** file also
+> sits at 0% on the device, so neither our patch nor the file contents are the cause: the chip
+> never starts pulling frames. What we know from the RE:
+> * The SoC's "Canbus" readout is a type-`0xde` reply (`frame[0xb]==4`) printed as raw `%c`
+>   bytes -- the app adds nothing. The stock can_tk668 app builds `can-bm-NN-241031-001`
+>   (0x08002138), and the unit **did** show `can-bm-00-241031-001` after the 2024-11 update.
+>   Since then it reads **`can-bm-00-bm113-hd44`** -- same reply format and length, different
+>   suffix, and no file here contains `hd44` / `bm113`. So the chip is now running a
+>   **different CAN build** (or a bootloader answering in the same format); origin unknown --
+>   the OTA `ota_version.xml` only lists the *app* (`T113-01-02-20260309-01`).
+> * The SoC **ignores a refusal**: for `de {10 04 xx}` it acts only on `xx == 0` (accept);
+>   `xx != 0` returns silently, and with no reply it retries every 5 s. So "0% forever, no
+>   error" looks identical for *refused* and *no answer*.
+> * Consequence: our patch is built on the 2410 file, which is no longer what the chip runs,
+>   so the `.mce` route is shelved until we know what `bm113-hd44` is.
+> User answers (2026-09-20): iDrive knob, door display and reverse-camera trigger **still work**
+> (so the CAN chip is running a healthy application, not stuck in a bootloader); `hd44` was
+> first seen **before** the first stalled upload attempt (so our attempts did not cause it); the
+> App line shows the 2603 build (matches the base our images are patched against).
+> Best lead: the chip *reports* `can-bm-00-bm113-hd44`, so that firmware exists -- ask the seller
+> for the `.mce` matching that exact readout (their "nothing after 2024-11" is contradicted by it).
 
 **Effect** — day/night now follows K-CAN **`0x32E` byte 0** (rain-light-sensor
 ambient: `0` = dark … `~16` = bright): `≤ 2` → night, `≥ 4` → day, `3` → hold.

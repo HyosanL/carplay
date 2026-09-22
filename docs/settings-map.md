@@ -27,7 +27,24 @@ FactoryConfig no longer carries the old `FactoryPassword` field.
 | `8866`  | Import `FactoryConfig_<brand>113_05.xml` from a USB stick (`/mnt/usb1`, `/mnt/usbotg`, `/mnt/extsd`) into `/data`. Brand chosen by `ui_select`: **0 → TK/BMW**, 1 → AD/Audi, 2 → BZ/Benz. | overwrites config |
 | `6789`  | **Factory reset.** `rm -rf /data/*` (the factory-list screen limits it to `/data/zkapp.cfg`), then regenerates defaults from FactoryConfig. Wipes wallpaper, paired Bluetooth, Wi-Fi, touch calibration, every setting. | destructive |
 | `2580`  | Start log capture → `logcat -v time > /tmp/t113.log`. | diagnostic |
-| `2582`  | Copy `/tmp/t113.log` to a USB stick at `/mnt/usbotg`. 5 s toast. | diagnostic |
+| `2582`  | Copy `/tmp/t113.log` to a USB stick at `/mnt/usbotg`; 5 s later `sync()`. **No on-screen feedback.** | diagnostic |
+
+> **2580 / 2582 caveats (RE'd 2026-09-20; user reported neither produced a log).** The keypad
+> and OK path are **known to work on the device**: the user confirms `0000` and `66666` (same
+> compare chain, a few checks before 2580) open their panels. So the 2580/2582 handlers *are*
+> reached and their `system()` calls run; the failure is in the shell commands (mount point,
+> `logcat`, `cp`), not in the code. The
+> compare chain is reached from both the on-screen OK button
+> (`factoryActivity::onButtonClick_OkButton`) and an iDrive-key path, with **no length or
+> state gating**. 2580 spawns a thread that runs `system("logcat -v time > /tmp/t113.log")`;
+> 2582 runs `system("cp /tmp/t113.log /mnt/usbotg/")` and starts a 5 s timer whose only job
+> is `sync()` (factoryActivity::onTimer id 0x1c -- there is **no toast**; an earlier version of
+> this note said there was). Both go through `system()` and show nothing, so they **fail silently** if (a) no `logcat`
+> binary is on the rootfs (the shell still creates an empty `/tmp/t113.log`), or (b) the
+> stick is not mounted at `/mnt/usbotg`. Every other USB feature (bg_custom.png,
+> FactoryConfig import, `.img`/`.mce` update) tries `/mnt/extsd`, `/mnt/usb1` **and**
+> `/mnt/usbotg`; 2582 alone hard-codes `usbotg`, so a stick on the port that mounts as
+> `usb1` gets nothing.
 
 Once you're **inside** the factory menu, no code is needed for the on-screen
 tools: `adb开关` (ADB on/off), `查看内存` (free-RAM readout), image adjust
