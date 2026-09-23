@@ -1,2 +1,4 @@
 # dev/test only -- never imported at runtime
 unicorn==2.1.1
+keystone-engine==0.9.2
+capstone==5.0.9

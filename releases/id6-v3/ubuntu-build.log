@@ -1,0 +1,39 @@
+== Diagnostic shell tests (4 tests)
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.233s
+
+OK
+== Build with Linux mksquashfs and verify read-only kernel mount
+Build workspace retained for inspection: /tmp/canbus-diag.Hz5tDf
+Parallel mksquashfs: Using 2 processors
+Creating 4.0 filesystem on /tmp/canbus-diag.Hz5tDf/out.sqfs, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, xz compressed, data block size 131072
+	compressed data, compressed metadata, compressed fragments,
+	compressed xattrs, compressed ids
+	duplicates are removed
+Filesystem size 23291.90 Kbytes (22.75 Mbytes)
+	49.82% of uncompressed filesystem size (46755.15 Kbytes)
+Inode table size 8662 bytes (8.46 Kbytes)
+	22.83% of uncompressed inode table size (37946 bytes)
+Directory table size 9724 bytes (9.50 Kbytes)
+	34.05% of uncompressed directory table size (28554 bytes)
+Number of duplicate files found 62
+Number of inodes 1143
+Number of files 1116
+Number of fragments 60
+Number of symbolic links 0
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 27
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+6e80f23129971ca4367c84ffff9a40f809351bae4b16aa37465865aab47497e2  /home/user/Shared/id6-v3-final.sqfs
+ID6_V3_UBUNTU_BUILD_OK
+Output: /home/user/Shared/id6-v3-final.sqfs

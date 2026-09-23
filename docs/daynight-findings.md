@@ -1,5 +1,11 @@
 # Day/night trigger (`0x202` → `0x32E`) — reverse-engineering findings
 
+> **Historical notebook:** early sections contain superseded hypotheses. The actual
+> 0x202 decoder was found in §4f. Some early MCE offsets and CRC16 references are wrong:
+> build stamp is @0x34, version @0x44; short serial frames use an additive checksum.
+> The §6 delay proposal does not meet the user's ambient-response goal and is not adopted.
+> Current evidence and remaining blockers: [2026-09-23 investigation](canbus-investigation-2026-09-23.md).
+
 **Date:** 2026-09-01
 **Goal:** stop the monitor staying dimmed for ~2 min after a tunnel (BMW keeps the low
 beam energised for bulb-thermal protection) by driving day/night off the IHKA

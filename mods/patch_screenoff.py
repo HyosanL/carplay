@@ -283,7 +283,7 @@ TIMER = [
 ]
 
 
-def build(clean: bytes, diag: bool = False, menu: bool = False) -> Patched:
+def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_commands=None) -> Patched:
     SO = bytearray(clean)
     orig_len = len(SO)
 
@@ -322,7 +322,7 @@ def build(clean: bytes, diag: bool = False, menu: bool = False) -> Patched:
     # diag strings sit right after g_state (4-aligned, so `add r0, pc, #imm` reaches them)
     strings, STR_VA, end = {}, {}, GSTATE_VA + 4
     if diag:
-        for name, text in {**MARKS, "CMD": CMD_2582}.items():
+        for name, text in {**MARKS, "CMD": CMD_2582, **(diagnostic_commands or {})}.items():
             strings[name] = text.encode() + bytes(1)
             STR_VA[name] = end
             end = (end + len(strings[name]) + 3) & ~3
@@ -385,6 +385,17 @@ def build(clean: bytes, diag: bool = False, menu: bool = False) -> Patched:
             old = (add + 8 + struct.unpack_from('<I', SO, lit)[0]) & 0xFFFFFFFF
             assert old == addr.str_2582, hex(old)
             struct.pack_into('<I', SO, lit, (STR_VA['CMD'] - (add + 8)) & 0xFFFFFFFF)
+
+        if diagnostic_commands and 'START' in diagnostic_commands:
+            original = b'logcat -v time > /tmp/t113.log'
+            hits = elf.find_all(original + b'\0')
+            assert len(hits) == 1, 'Unexpected native log command'
+            refs = elf.pc_refs(hits[0])
+            assert len(refs) == 1, 'Unexpected native log-start references'
+            ldr, add, reg = refs[0]
+            assert reg == 0 and elf.u32(add) == 0xE08F0000
+            lit = ldr + 8 + (elf.u32(ldr) & 0xFFF)
+            struct.pack_into('<I', SO, lit, (STR_VA['START'] - (add + 8)) & 0xFFFFFFFF)
 
     # --- menu port: overwrite the re-wired words of the original code ---
     if mp is not None:

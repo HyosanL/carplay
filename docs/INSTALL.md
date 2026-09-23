@@ -1,8 +1,24 @@
 # Install & recovery
 
-Flash an app image first, verify the device boots, then the canbus firmware.
-Everything here is **untested on hardware** — every step has a USB-recoverable
-fallback.
+> **Approved-design revision 2:** [F20 LCI ID6 v2 release](id6-approved-v2.md).
+> The previous first-pass ID6 visual design has been superseded. Diagnostic behavior is unchanged.
+
+> **Newest app build:** [OTA ID6 F20 diagnostic release](id6-ota-release-20260923.md).
+> It is based on app `T113-01-02-20260910-01`, not the earlier 2603 diagnostic image.
+> No CAN firmware flash is required to install this app diagnostic build.
+
+> **Current status, 2026-09-23:** see [the re-investigation and diagnostic image](canbus-investigation-2026-09-23.md).
+> The seller-confirmed stock CAN file also stalled at 0%. Neither a recency gate nor a
+> specific compatibility mismatch is proven. Old instructions below to bump dates/versions
+> or rely on stock CAN re-flash as guaranteed recovery are historical, not the current recommendation.
+> Use real `mksquashfs` for app images, not `zkfw pack`.
+> The existing `build/UI-carswap-screenoff.img` still calls `resetUserTimer` and is stale;
+> use the newly verified diagnostic artifact linked above for this investigation.
+
+The older procedures below are historical. Do not flash CAN firmware merely because
+an app update succeeded. These modifications are **untested on hardware**; retain
+the original firmware and verify the device-specific recovery procedure before installation.
+USB recovery is not guaranteed for every failure.
 
 Regenerate any of these from `build/tree` with the toolkit; `build/` is git-ignored.
 

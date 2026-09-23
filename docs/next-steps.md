@@ -1,5 +1,9 @@
 # Next steps — 2026-09-07
 
+> Superseded by [2026-09-23 investigation](canbus-investigation-2026-09-23.md).
+> The later 2026-09-20 device test found that even the seller-confirmed stock CAN file
+> stalls at 0%; the statement below that both upload blockers are fixed is not current.
+
 Both upload blockers are fixed **and** the app image is now built the right way:
 
 - **MD5 seal** — `zkfw` recomputes it (commits `462cb5c`, `cbb889b`).
