@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zkfw"
+version = "0.1.0"
+description = "Unpack/repack toolkit for ZKSW CarPlay monitor firmware"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "PySquashfsImage==0.9.0", "Pillow"]
+
+[project.scripts]
+zkfw = "zkfw.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["zkfw*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# unicorn 2.1 on Windows raises a benign SEH access-violation during engine
+# init that it handles internally; faulthandler would print a scary traceback
+# for it on every emu/ test. Disable the plugin — the emulator tests still
+# assert correctness normally.
+addopts = ["-p", "no:faulthandler"]
+markers = [
+    "slow: full-image round trips (minutes); skip with -m 'not slow'",
+]

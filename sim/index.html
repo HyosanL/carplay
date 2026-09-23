@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ZKSW monitor — interactive</title>
+<link rel="stylesheet" href="/app.css">
+<div id="app">
+  <div id="stagewrap"><div id="stage"></div></div>
+  <aside id="controls">
+    <h1>ZKSW monitor</h1>
+    <label>mode
+      <select id="mode">
+        <option value="day">day</option>
+        <option value="night">night (dim)</option>
+      </select>
+    </label>
+    <label>language
+      <select id="lang"></select>
+    </label>
+    <button id="homebtn" type="button">◄ home</button>
+    <p class="hint">Tap tiles to navigate. Tap the ⌂ icon = home.
+      <b>Press &amp; hold the ⌂ icon ~0.7 s = screen off</b> (the new patch); tap anywhere to wake.
+      ◄─ ─► or the dots switch page.</p>
+    <p id="status"></p>
+  </aside>
+</div>
+<script src="/app.js"></script>
