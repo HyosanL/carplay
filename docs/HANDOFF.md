@@ -62,6 +62,10 @@ Linux xz 128KiB SquashFS read-only 커널 마운트/full diff 통과.
 최종 IMG를 다시 풀어 manifest의 1,116개 파일 SHA-256/개수 일치 확인.
 기존 Windows 셸 테스트 2개와 slow 10개는 이 기록에서 실행됐다고 주장하지 않는다.
 
+GitHub 인수인계 준비 후, 기존 캐시가 없는 별도 detached checkout에서 bootstrap과
+v3 빌드를 다시 실행했다. 생성된 1,116개 파일 전부가 배포 manifest와 SHA-256 일치했다.
+이는 같은 Windows/폰트 환경의 clean-checkout 재현 검증이며, 다른 OS의 픽셀 동일성을 보장하지 않는다.
+
 ## 3. 전조등 연동 해결 계획 (우선순위)
 
 ### A. 먼저 앱만으로 해결할 수 있는지 판정
