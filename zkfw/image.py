@@ -105,13 +105,15 @@ def extract_sqfs(img_path: str | Path, sqfs_path: str | Path) -> dict:
 
 
 def wrap_sqfs(sqfs_path: str | Path, img_path: str | Path, *,
-              mod_time: int | None = None) -> dict:
+              mod_time: int | None = None,
+              max_bytes: int | None = None) -> dict:
     """Wrap a real `mksquashfs` output into a device `.img`.
 
     The `.sqfs` must be a SquashFS 4.0 image with a 128 KiB block size (the only
     size this device mounts). inode_count / mod_time are read from its own
     superblock; pass `mod_time` to override. The MD5 seal is computed by
-    `container.build`.
+    `container.build`. If `max_bytes` is supplied, an oversized wrapped image is
+    rejected before the output file is written.
     """
     import struct
 
@@ -129,6 +131,12 @@ def wrap_sqfs(sqfs_path: str | Path, img_path: str | Path, *,
 
     img = container.build(blob, inode_count=inode_count, mod_time=mtime,
                           block_size=block_size)
+
+    if max_bytes is not None and len(img) > max_bytes:
+        raise ZkfwError(
+            f"wrapped image would be {len(img)} bytes, exceeding the configured "
+            f"limit of {max_bytes} bytes; optimize the source tree and rebuild"
+        )
 
     dirs, files, _ = _read_tree_bytes(img)  # re-parse: proves the seal + reader agree
     Path(img_path).write_bytes(img)

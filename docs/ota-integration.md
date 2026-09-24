@@ -107,15 +107,17 @@ only visible there.
 ## 3. Build and flash the OTA-based image
 
 ```
-# Windows, d:\carplay   (trees are already built and staged in C:\Shared)
-python mods/build_ota_tree.py --community              # -> build/tree-ota-ui       (release)
-python mods/build_ota_tree.py --community --diag build/tree-ota-ui-diag   # + USB runner
+# Windows, d:\carplay
+python mods/build_ota_tree.py --community --diag build/tree-ota-ui-diag  # + USB runner
+python mods/optimize_pngs.py build/tree-ota-ui-diag --baseline build/base_ota
+rm -rf /c/Shared/tree_ota_ui_diag
+cp -r build/tree-ota-ui-diag /c/Shared/tree_ota_ui_diag
 
 # VM (PuTTY)
 bash ~/Shared/vm_build.sh tree_ota_ui_diag out_ota_ui_diag.sqfs
 
 # Windows, d:\carplay
-python -m zkfw wrap C:/Shared/out_ota_ui_diag.sqfs build/UI-ota-community-diag.img
+python -m zkfw wrap C:/Shared/out_ota_ui_diag.sqfs build/UI-ota-community-diag.img --max-bytes 20689468
 ```
 Recovery is the same as for every image: re-flash any known-good app image
 (`references/firmwares/update2603.img`, the user's current image, or the vendor OTA image).
