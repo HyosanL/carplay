@@ -1,7 +1,8 @@
-# OTA-latest (20260910) vs 2603 — differences and integration status
+# OTA-latest (embedded build 20260910) vs 2603 — differences and integration status
 
-Source: `references/firmwares/update2607latestOTA.img` — the newest image on the vendor's OTA
-server (app `T113-01-02-20260910-01`, 20,689,468 B, 985 files). Compared against the 2603 build
+Source: `references/firmwares/update2607latestOTA.img` — SHA-256 identical to the user's
+`T113-01-02-20260309-01.img` (20,689,468 B). Its embedded app identifies itself as
+`T113-01-02-20260910-01` (985 files). Compared against the 2603 build
 our images are patched on (`T113-01-02-20260304-01`, 958 files). The July `update2607.img`
 (`20260709-01`) sits in between. See also [`firmware-history.md`](firmware-history.md).
 

@@ -80,6 +80,18 @@ app image:
 - stock `references/Original Version 260309.img`
 - OTA `http://szhj-ota.oss-cn-hongkong.aliyuncs.com/t113-hp/T113-01-02-20260309-01.img`
 
+### Diagnostic-only image based on the known 2603 UI
+
+`artifacts/UI-2603-ID6-log-diagnostic.img` starts from the user's working
+`User Configurated Version(UI).img`. It changes only the 2580/2582 command strings
+inside `libzkgui.so`: 2580 reports whether `logcat` is installed, and 2582 searches
+all mounted USB/SD locations and writes `t113_diag.txt`. It does not include the
+screen-off patch or the OTA/community menu port. The image is exactly the same size
+as the supplied working baseline (21,307,964 bytes). After flashing, press 2580 → OK,
+reproduce the Bluetooth/CarPlay failure, then press 2582 → OK and wait up to 30 s.
+Look for `t113_diag.txt` at the USB root. The current 2603 rootfs lacks `logcat`, so
+the report will say so and still collect system diagnostics.
+
 **Rebuild:**
 ```
 # 1a — tiles only
