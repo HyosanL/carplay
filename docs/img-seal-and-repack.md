@@ -69,9 +69,54 @@ So: **build every image with `mksquashfs` in the VM; `zkfw` only seals + wraps.*
 `~/Shared` (`= C:\Shared`), SSH `127.0.0.1:2222` (`user` / `user`).
 `mksquashfs` 4.5 is preinstalled (else `sudo apt-get install -y squashfs-tools`).
 
+## Keep the wrapped image within the known-good size
+
+The device checks the wrapped file against the app partition before installation.
+The vendor OTA image `update2607latestOTA.img` is 20,689,468 bytes and has already
+installed successfully, so use that as a conservative output limit:
+
+```bash
+python -m zkfw unpack "C:/Users/<you>/Downloads/UI-OTA-ID6-F20-LCI-v3.img" build/tree-v3
+python -m zkfw unpack references/firmwares/update2607latestOTA.img build/base_ota
+python mods/optimize_pngs.py build/tree-v3 --baseline build/base_ota
+rm -f build/tree-v3/.zkfw-meta.json
+rm -rf /c/Shared/tree && cp -r build/tree-v3 /c/Shared/tree
+```
+
+This preserves vendor PNGs that are byte-identical to the baseline and applies
+high-quality palette quantization only to added or modified PNGs. The tool keeps
+the original whenever the optimized version is larger or cannot meet the minimum
+quality setting. `imagequant` and Pillow are included in `pip install -e ".[dev]"`.
+
+For the uploaded `UI-OTA-ID6-F20-LCI-v3.img`, the original is 23,851,580 bytes,
+3,162,112 bytes larger than the known-good OTA image. The image contains 131
+additional files under `ui/id6/` and 175 modified or added PNGs that benefited
+from optimization. Repacking the optimized tree with the local Python writer
+estimates 18,018,876 bytes; the flashable build must still be made with
+`mksquashfs` as described below. In the VM, build and return the payload:
+
+```bash
+rm -f /tmp/out.sqfs
+cp -r ~/Shared/tree /tmp/tree
+cd /tmp
+mksquashfs tree out.sqfs -comp xz -b 131072 -Xdict-size 128K -all-root -noappend -no-progress
+cp out.sqfs ~/Shared/out.sqfs
+```
+
+Pass the same size limit to `zkfw wrap`; it refuses to write an oversized `.img`:
+
+```bash
+python -m zkfw wrap /c/Shared/out.sqfs build/UI-OTA-ID6-F20-LCI-v3-compact.img --max-bytes 20689468
+```
+
+If wrapping reports that the limit was exceeded, keep the `.sqfs` for inspection,
+optimize the modified PNGs, and rebuild it in the VM. The known-good limit is a
+conservative reference, not a measurement of the partition's exact byte capacity.
+
 **Host** — stage the tree (Windows, git-bash):
 ```bash
 rm -rf /c/Shared/tree && cp -r build/tree /c/Shared/tree
+python mods/optimize_pngs.py /c/Shared/tree --baseline build/base_ota
 cp build/libzkgui.so.orig /c/Shared/tree/lib/libzkgui.so   # tiles-only build; omit for screen-off
 rm -f /c/Shared/tree/.zkfw-meta.json                        # must not be packed
 ```

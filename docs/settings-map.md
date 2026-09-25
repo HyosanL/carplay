@@ -46,6 +46,14 @@ FactoryConfig no longer carries the old `FactoryPassword` field.
 > `/mnt/usbotg`; 2582 alone hard-codes `usbotg`, so a stick on the port that mounts as
 > `usb1` gets nothing.
 
+> **2603 diagnostic image:** `mods/patch_logrunner.py` redirects both commands without
+> changing the screen-off hook or menu code. 2580 records whether `logcat` exists and
+> starts capture when it does; 2582 writes `t113_diag.txt` to every mounted USB/SD
+> location and includes the 2580 status, mount list, `logcat` availability, and system
+> details. On the known 2603 rootfs there is no `logcat` binary, so expect a clear
+> `ERROR: logcat unavailable` in the report rather than a `t113.log` capture. Allow up
+> to 30 seconds after 2582, then look for `t113_diag.txt` at the USB root.
+
 Once you're **inside** the factory menu, no code is needed for the on-screen
 tools: `adb开关` (ADB on/off), `查看内存` (free-RAM readout), image adjust
 (luminance / contrast / saturation / hue + Reset), Factory-file update
