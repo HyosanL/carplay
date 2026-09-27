@@ -1,5 +1,77 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **최신 r14:** [순환 로그 / 다른 PC 인수인계](id6-r14-release.md).
+> `releases/id6-v5-r14/`의 IMG·manifest·미리보기·빌드 로그가 최신 배포 기준.
+> 2580 시작 / 2582 종료·내보내기 / 10분·4MiB 종료 유지.
+> USB 8회분·128MiB 기준 오래된 완료 ID6 로그만 순환 삭제. 관련 없는 파일 보호.
+> r13 UI·화면 끄기·밝기 유지. 실차 CAN/조도 문제는 여전히 미해결.
+
+> **최신 r13:** [id6-r13-bounded.md](id6-r13-bounded.md).
+> 2580 새 수집 / 2582 종료 후 내보내기 / 10분·약4MiB 자동 종료.
+> 이전 세션 타이머 격리, 동일 세션 USB 폴더 재사용, 최대 8폴더(삭제 없이 거부).
+> UI·화면 끄기·최저밝기는 r12 유지. `build/id6-v5-r13-final-tree` 참조.
+> Ubuntu 빌드 결과와 실제 크기는 r13 문서를 확인. 실차 검증은 별도.
+
+> **최신 r12 / Ubuntu 준비:** [id6-r12-ready.md](id6-r12-ready.md).
+> 게이지와 바늘만 28px 아래 이동, 중앙 숫자/단위 유지. 모든 r11 변경 포함.
+> `build/id6-v5-r12-ready-tree`, `build/id6-v5-r12-ready/gallery.html`.
+> `C:/Shared/id6-v5-r12-ready/build_id6_v5_user.sh`가 Linux 빌드→커널 비교→
+> wrap→최종 재추출 해시검증과 크기 제한까지 실행. Linux 최종 크기/실차는 미확인.
+
+> **최신 UI r11:** 스포츠 디스플레이는 두 게이지만 남김.
+> 연료·안전벨트·P·온도 등 기존 하단 표시 및 ‘속도/엔진 회전수’ 설명 문구 제거.
+> 단위와 수신 경로 유지. 위젯 ID는 보존하고 하단 위젯은 숨김+화면 밖 배치.
+> `build/id6-v5-r11-minimal-tree`, `build/id6-v5-r11-minimal/gallery.html`.
+> r10 하위 화면 배경 정리 포함. Linux 패키징/실차 확인은 미완료.
+
+> **최신 UI r10:** [id6-r10-open-surfaces.md](id6-r10-open-surfaces.md).
+> 하위 화면의 회색 장식 패널을 제거하고 밝기 페이지 배경으로 통일.
+> `build/id6-v5-r10-open-tree`, `build/id6-v5-r10-open/gallery.html` 참조.
+> r9 기능 변경 유지. Ubuntu 패키징과 실차 검증은 아직 미완료.
+
+> **최신 r9 검증 후보:** [id6-r9-delivery.md](id6-r9-delivery.md)를 먼저 읽는다.
+> 속도/RPM 계기판은 수신·초기 진입 경로에 연결했다. UI와 15초 복귀 삭제를 새 트리에 포함.
+> `build/id6-v5-r9-release-tree`, `build/id6-v5-r9-release/gallery.html` 참조.
+> 아래 "연결 미완료"는 역사 상태. Ubuntu 패키징과 실차 검증은 여전히 미완료다.
+
+> **2026-09-28 최신 요청:** 스포츠 디스플레이의 마력/토크 계획을 폐기하고,
+> 왼쪽 속도 0–260 km/h, 오른쪽 RPM 0–6 (×1000 rpm)으로 변경한다.
+> 기존 속도/RPM 위젯의 수신 경로를 재사용해야 하며, 새 눈금/바늘 연결은 아직 미완료.
+> 동영상 프레임을 왼쪽으로 향하게 수정한 새 리소스는
+> `assets/id6-r9/connections-atlas-video-left.png`. 재생 삼각형은 오른쪽 유지.
+> 시점 수정은 완료했으나 빌드 반영은 아직 미완료. 나머지 4개는 원본 atlas 사용.
+> 화면 끄기 15초 자동 복귀는 사용자 요청으로 소스에서 제거했다. 터치 깨우기는 유지.
+> `tests/test_runtime_v5.py` 110개 통과. 이전 r8 트리/배포물에는 아직 반영되지 않았다.
+> 아래 15초 복귀 및 마력/토크 관련 문구는 과거 상태다. UI 마무리와 새 빌드는 미완료.
+
+> **최신 r8-final:** 설정 목록 x=60(1920 기준), 내용 패널 100px 왼쪽 이동.
+> Android Auto/CarPlay/Miracast/AirPlay/동영상 카드 심벌 구분, 메뉴의 뒤로 카드는 유지.
+> Bluetooth 32개 layout은 원본 위치/위젯/상태/동작 유지 + 외형만 변경.
+> `build/id6-v5-r8-final-tree`, `build/id6-v5-r8-final`이 최신 후보다. 세부 상태는 v5 문서.
+
+> **최신 UI r7-restored:** 사용자가 첨부한 v4 홈으로 복구(전원 장식 없음).
+> 하위 화면 좌측 장식 레일 제거, 모든 해상도의 BackButton 93개를 숨김/터치 불가 처리.
+> 홈 버튼/물리 키/메뉴 라우팅은 유지. `build/id6-v5-r7-restored` 미리보기 참조.
+> r6-community보다 이 요청이 우선한다. 실차/Ubuntu 검증은 아직 미완료다.
+
+> **UI 최신 r6-community:** `docs/id6-v5-status.md` 상단 및
+> `references/id6-user-20260927/README.md`를 읽을 것. 홈 내부 그림은 커뮤니티 원본.
+> 스포츠 디스플레이는 데이터 미연결 디자인 시안이며 실제 계기판 교체는 미완료.
+
+> **현재 작업:** [id6-v5-status.md](id6-v5-status.md). 실차에서 화면 끄기와
+> 2580→2582 USB 내보내기도 실패했다는 보고를 반영한 새 검증 후보다.
+> v5의 화면 꺼짐은 첫 시험 안전장치로 15초 후 자동 복귀한다. Linux 패키징 미완료.
+
+> **UI 제1원칙 추가:** [id6-design-rules.md](id6-design-rules.md)를 준수할 것.
+> 실제 ID6 아이콘/하위 메뉴와의 충실도가 우선이다. v5 생성 아이콘 시안은
+> 적용 금지 상태이며, 완성 또는 승인된 테마로 취급하지 않는다.
+
+> **2026-09-27 우선 업데이트:** [id6-v4-status.md](id6-v4-status.md)를 먼저 함께 읽을 것.
+> 기존 대형 v3는 파티션 제한으로 설치 불가, compact는 설치 성공 후 Bluetooth 불능을
+> 사용자가 보고했다. 아래의 "실차 설치 미보고", "4열"은 역사 기록이다.
+> 새 요청은 OTA Bluetooth UI 복원 + 한글 홈 5열. v4는 아직 후보이며 실차 검증 전이다.
+> 23,851,580-byte v3를 다시 설치하도록 권하지 않는다.
+
 ## 0. 현재 상태를 먼저 이해할 것
 
 - 저장소: 비공개 `HyosanL/carplay`, 작업 브랜치 `codex/canbus-update-investigation`.

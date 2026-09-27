@@ -1,0 +1,43 @@
+FULL_TREE_SHA256_OK 1570 files
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 14.216s
+
+OK
+Build workspace retained for inspection: /tmp/canbus-diag.JwsLIa
+Parallel mksquashfs: Using 2 processors
+Creating 4.0 filesystem on /tmp/canbus-diag.JwsLIa/out.sqfs, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, xz compressed, data block size 131072
+	compressed data, compressed metadata, compressed fragments,
+	compressed xattrs, compressed ids
+	duplicates are removed
+Filesystem size 17400.48 Kbytes (16.99 Mbytes)
+	43.28% of uncompressed filesystem size (40207.30 Kbytes)
+Inode table size 11338 bytes (11.07 Kbytes)
+	21.62% of uncompressed inode table size (52441 bytes)
+Directory table size 12438 bytes (12.15 Kbytes)
+	30.95% of uncompressed directory table size (40185 bytes)
+Number of duplicate files found 119
+Number of inodes 1604
+Number of files 1570
+Number of fragments 71
+Number of symbolic links 0
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 34
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+bd5e243a70dc762eb04ba49c1265b80268faa10ca147c9ea1f70a884007e1987  /home/user/Shared/id6-v5-r14-release/id6-v5-final.sqfs
+wrapped /home/user/Shared/id6-v5-r14-release/id6-v5-final.sqfs -> /home/user/Shared/id6-v5-r14-release/UI-ID6-v5-r14.img  (1570 files, 33 dirs, 17822268 bytes, inode_count=1604)
+unpacked /home/user/Shared/id6-v5-r14-release/UI-ID6-v5-r14.img -> /home/user/Shared/id6-v5-r14-release/reextract.cD0Wnr
+FULL_TREE_SHA256_OK 1570 files
+FINAL_IMG_BYTES=17822268 LIMIT_BYTES=20689468 HEADROOM_BYTES=2867200
+98a7e3e2666f206a22baea877ca3d1dce4533592a37aa726d3b3239edd8aa557  /home/user/Shared/id6-v5-r14-release/UI-ID6-v5-r14.img
+ID6_V5_UBUNTU_BUILD_OK
+Output: /home/user/Shared/id6-v5-r14-release/UI-ID6-v5-r14.img

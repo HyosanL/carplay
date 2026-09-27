@@ -9,7 +9,7 @@ from mods.id6_theme import walk, font, INK
 def pos(x,y,w,h): return dict(left=x,top=y,width=w,height=h)
 
 
-def apply(tree):
+def apply(tree, only=None):
     ui=tree/'ui'
     def save(rel,im): im.save(ui/rel)
     # The decoration is on the home-only background, not every screen's home key.
@@ -43,6 +43,7 @@ def apply(tree):
         dd.line((2,2,2,size[1]-3),fill=(255,186,110),width=3)
         save(f'id6/{name}-focus.png',im)
     for name in ('main','btsetting','music','btMusic'):
+        if only is not None and name not in only:continue
         path=ui/(name+'.ftu'); doc=ftu.decode(path); before=copy.deepcopy(doc.data)
         nodes={n['caption']:n for n in walk(doc.data) if n.get('caption')}
         def at(c,x,y,w,h):

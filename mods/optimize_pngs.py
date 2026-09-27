@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def optimize_tree(root: str | Path, *, baseline: str | Path | None = None,
-                  min_quality: int = 80, max_quality: int = 92) -> dict[str, int]:
+                  min_quality: int = 80, max_quality: int = 92, paths=None) -> dict[str, int]:
     from PIL import Image
     import imagequant
 
@@ -19,7 +19,7 @@ def optimize_tree(root: str | Path, *, baseline: str | Path | None = None,
     reference = Path(baseline) if baseline is not None else None
     updated = skipped = bytes_before = bytes_after = 0
 
-    for path in sorted(tree.rglob("*.png")):
+    for path in sorted(tree.rglob("*.png") if paths is None else paths):
         original = path.read_bytes()
         if reference is not None:
             original_path = reference / path.relative_to(tree)

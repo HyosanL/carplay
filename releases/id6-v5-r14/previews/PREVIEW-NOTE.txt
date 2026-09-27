@@ -1,0 +1,5 @@
+Actual candidate FTU/PNG resources, NOT device screenshots.
+Lists/date pickers include explicitly illustrative sample values, NOT live device data.
+Bluetooth retains stock IDs/state/behavior; main BT settings/player geometry is restyled. Hardware checks still needed.
+Home restored to user-selected v4 artwork, without power decoration.
+21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.

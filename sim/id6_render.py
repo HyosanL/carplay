@@ -35,11 +35,20 @@ def home(tree, menu_id=30001, page=0):
     return stage.convert('RGB')
 
 
-def native(tree,layout,panel=None,*,list_fixtures=None):
+def native(tree,layout,panel=None,*,list_fixtures=None,language='en_US',font_fn=font,overrides=None):
     ui=tree/'ui'
     doc=ftu.decode(ui/(layout+'.ftu')).data
-    tr=json.loads((tree/'tr/en_US.json').read_text(encoding='utf-8'))
-    stage=Image.new('RGBA',(1920,720),(8,13,21))
+    for n in walk(doc):
+        if overrides and n.get('caption') in overrides:n.update(overrides[n['caption']])
+        if layout=='btsetting' and panel:
+            tabs={'DialRadioButton':'DialWindow','BookRadioButton':'BtContactWindow',
+                  'RecordRadioButton':'BtRecardWindow','BtSettingRadioButton':'btSettingWindow'}
+            if n.get('caption') in tabs:n['checked']=tabs[n['caption']]==panel
+    tr=json.loads((tree/'tr'/f'{language}.json').read_text(encoding='utf-8'))
+    canvas=doc.get('position',{'width':1920,'height':720})
+    root_color=doc.get('backgroundColor',-1)
+    root_fill=((root_color>>16)&255,(root_color>>8)&255,root_color&255) if root_color>=0 else (8,13,21)
+    stage=Image.new('RGBA',(canvas['width'],canvas['height']),root_fill)
     d=ImageDraw.Draw(stage)
     def pic(path,x,y,w,h):
         f=ui/path.lstrip('/')
@@ -47,12 +56,14 @@ def native(tree,layout,panel=None,*,list_fixtures=None):
             stage.alpha_composite(Image.open(f).convert('RGBA').resize((w,h)),(x,y))
     def node(n,ox=0,oy=0,root=False):
         caption=n.get('caption','')
-        if panel and root and caption not in (panel,'headWindow','Menu1Window','BtMenuWindow') and not caption.endswith('BgWindow'):
+        if panel and root and caption not in (panel,'headWindow','Menu1Window','BtMenuWindow') and not caption.endswith(('BgWindow','BackButton')):
             return
         if n.get('visible') is False and caption!=panel: return
         p=n.get('position',{}); x=ox+p.get('left',0); y=oy+p.get('top',0)
         w=p.get('width',0); h=p.get('height',0)
         if w<=0 or h<=0: return
+        color=n.get('backgroundColor',-1)
+        if color>=0:d.rectangle((x,y,x+w-1,y+h-1),fill=((color>>16)&255,(color>>8)&255,color&255))
         bg=n.get('backgroundPic')
         if bg: pic(bg,x,y,w,h)
         if list_fixtures and caption in list_fixtures:
@@ -61,6 +72,16 @@ def native(tree,layout,panel=None,*,list_fixtures=None):
             template=n['item']; item_h=template['position']['height']
             spacing=n.get('rowSpacing',0)
             for index,entry in enumerate(entries):
+                if caption!='SettingListView':
+                    child=copy.deepcopy(template);child['position']['left']=0;child['position']['top']=0
+                    child['text']=entry if isinstance(entry,str) else entry.get('text','')
+                    if index==selected and child.get('picTab',{}).get('pic1'):
+                        child['picTab']['pic0']=child['picTab']['pic1']
+                    node(child,x,y+index*(item_h+spacing))
+                    for sub in child.get('subItem',[]):
+                        if isinstance(entry,dict) and sub.get('caption') in entry:sub['text']=entry[sub['caption']]
+                        node(sub,x,y+index*(item_h+spacing))
+                    continue
                 for sub in template.get('subItem',[]):
                     child=copy.deepcopy(sub)
                     if child.get('caption')=='settingTextSub':
@@ -87,15 +108,15 @@ def native(tree,layout,panel=None,*,list_fixtures=None):
         if caption=='AppVersionRemindTextView':
             # Vendor FTU contains an obsolete design-time string. Runtime replaces it.
             t='[runtime app version]'
-        if layout=='btsetting' and caption=='connDevButton': t='[Connection status]'
-        if layout=='btsetting' and caption=='btNameEditText': t='[Device name]'
+        if layout=='btsetting' and caption=='connDevButton': t='[연결 상태]'
+        if layout=='btsetting' and caption=='btNameEditText': t='[기기 이름]'
         if isinstance(t,str) and t:
             t=tr.get(t[1:],t[1:]) if t.startswith('@') else t
             if isinstance(t,dict): t=str(t)
             tp=n.get('textPosition',{'left':0,'top':0,'width':w,'height':h})
             tx=x+tp.get('left',0); ty=y+tp.get('top',0)
             tw=tp.get('width',w); th=tp.get('height',h)
-            f=font(n.get('fontSize',26)); a=n.get('alignment',36)
+            f=font_fn(n.get('fontSize',26)); a=n.get('alignment',36)
             width=d.textlength(t,font=f)
             # ZK text alignments: bit 0 center, bit 1 right, bit 2 left.
             if a&1: tx+=(tw-width)/2
@@ -109,6 +130,7 @@ def native(tree,layout,panel=None,*,list_fixtures=None):
             if isinstance(value,dict) and re.search(r'__\d+$',key): node(value,x,y)
             elif key=='radiobuttons':
                 for child in value: node(child,x,y)
+    if doc.get('backgroundPic'):pic(doc['backgroundPic'],0,0,canvas['width'],canvas['height'])
     for key,value in doc.items():
         if isinstance(value,dict) and re.search(r'__\d+$',key): node(value,root=True)
     return stage.convert('RGB')

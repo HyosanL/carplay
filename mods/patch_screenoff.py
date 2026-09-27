@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from keystone import KS_ARCH_ARM, KS_MODE_ARM, KS_MODE_LITTLE_ENDIAN, Ks
@@ -283,7 +283,7 @@ TIMER = [
 ]
 
 
-def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_commands=None) -> Patched:
+def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_commands=None, screen_v5=False) -> Patched:
     SO = bytearray(clean)
     orig_len = len(SO)
 
@@ -295,6 +295,9 @@ def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_co
 
     elf = Elf(clean)
     addr = resolve(elf)
+    if screen_v5:
+        addr=replace(addr,backlight_on=elf.plt_stub('_ZN16BrightnessHelper8screenOnEv'),
+                     backlight_off=elf.plt_stub('_ZN16BrightnessHelper9screenOffEv'))
     if diag and not addr.sites_2582:
         raise SystemExit("diag build needs the factory 2582 call sites, none found in this build")
 
@@ -311,8 +314,13 @@ def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_co
     cave_va = cave_base + (cave_off % PA)
     assert cave_va % PA == cave_off % PA
 
-    touch_src = expand(TOUCH, diag)
-    timer_src = expand(TIMER, diag)
+    if screen_v5:
+        from mods.screenoff_v5 import sources
+        touch_lines,timer_lines=sources()
+    else:
+        touch_lines,timer_lines=TOUCH,TIMER
+    touch_src = expand(touch_lines, diag)
+    timer_src = expand(timer_lines, diag)
     TOUCH_VA = cave_va
     l_touch, touch_len = labels(touch_src, TOUCH_VA)
     TIMER_VA = TOUCH_VA + touch_len
@@ -338,13 +346,13 @@ def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_co
     common = dict(GI=addr.getinstance, TID=TIMER_ID, SYS=addr.system, **ACT)
     sd_touch = dict(common, **l_touch,
         D_GS = GSTATE_VA - (l_touch['GS_PC'] + 8),
-        BON = addr.backlight_on, REG = addr.reg_timer, UNREG = addr.unreg_timer,
+        BON = addr.backlight_on, BOFF=addr.backlight_off, REG = addr.reg_timer, UNREG = addr.unreg_timer,
         CONT = addr.on_touch + 4, HW = HB_W, HH = HB_H, MS = LONG_MS,
         DISP_TOUCH = disp_touch,
     )
     sd_timer = dict(common, **l_timer,
         D_GS = GSTATE_VA - (l_timer['GS_PC'] + 8),
-        BOFF = addr.backlight_off, TCONT = addr.on_timer + 4,
+        BOFF = addr.backlight_off, BON=addr.backlight_on, TCONT = addr.on_timer + 4,
         DISP_TIMER = disp_timer,
     )
     for labs, sd in ((l_touch, sd_touch), (l_timer, sd_timer)):

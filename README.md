@@ -5,9 +5,9 @@ Unpack / repack toolkit for the ZKSW BMW CarPlay monitor firmware.
 ## 다른 PC / Codex에서 이어가기 — 여기부터
 
 현재 브랜치: `codex/canbus-update-investigation` (main은 예전 상태).
-**[인수인계 문서](docs/HANDOFF.md)** → [v3 상태](docs/id6-v3-status.md) 순서로 읽는다.
-검증된 이미지·미리보기·manifest는 [`releases/id6-v3/`](releases/id6-v3/)에 있다.
-**전조등 지연/조도 연동은 아직 미해결. v3는 UI·화면 끄기·로그 진단용이다.**
+**[인수인계 문서](docs/HANDOFF.md)** → [r14 최신 배포/재개 방법](docs/id6-r14-release.md) 순서로 읽는다.
+검증된 이미지·미리보기·manifest는 [`releases/id6-v5-r14/`](releases/id6-v5-r14/)에 있다.
+**전조등 지연/조도 연동은 아직 미해결. r14는 ID6 UI·화면 끄기·순환 로그 진단용이다.**
 
 ```sh
 python -m pip install -e ".[dev]" -r requirements-dev.txt

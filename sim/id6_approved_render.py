@@ -12,7 +12,8 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
     bg=next(n for n in old.walk(doc) if n.get('caption')=='HomeBgWindow')['backgroundPic']
     stage=Image.open(ui/bg.lstrip('/')).convert('RGBA')
     d=ImageDraw.Draw(stage); p=n['position']; iw=n['iconSize']['width']
-    for i,item in enumerate(n['items'][page*4:page*4+4]):
+    cols=n['cols']
+    for i,item in enumerate(n['items'][page*cols:page*cols+cols]):
         x=round(p['left']+i*p['width']/n['cols']+(p['width']/n['cols']-iw)/2); y=p['top']
         variant='pic1' if i==0 and focus=='touch' else 'pic0'
         stage.alpha_composite(Image.open(ui/item['picTab'][variant]).convert('RGBA'),(x,y))
