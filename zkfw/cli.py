@@ -30,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     p_wrap.add_argument("img")
     p_wrap.add_argument("--mod-time", type=int, default=None,
                         help="override the squashfs mod_time (default: keep it)")
+    p_wrap.add_argument("--max-bytes", type=int, default=None,
+                        help="refuse to write an image larger than this many bytes")
 
     p_sqfs = sub.add_parser(
         "sqfs", help="dump a .img's payload as a plain mountable .sqfs (VM sanity checks)")
@@ -63,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
               f"{report['size_in']} -> {report['size_out']} bytes, content identical")
         return 0
     if args.cmd == "wrap":
-        report = image.wrap_sqfs(args.sqfs, args.img, mod_time=args.mod_time)
+        report = image.wrap_sqfs(args.sqfs, args.img, mod_time=args.mod_time,
+                                 max_bytes=args.max_bytes)
         print(f"wrapped {args.sqfs} -> {args.img}  "
               f"({report['files']} files, {report['dirs']} dirs, "
               f"{report['size_out']} bytes, inode_count={report['inode_count']})")
