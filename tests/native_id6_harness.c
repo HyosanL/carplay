@@ -1,0 +1,109 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+#include <assert.h>
+#include "../mods/native_id6.c"
+
+static const char *root;
+static int level=63,shown,page,slide_shown=1;
+static char picture[128],message[256];
+static void mapped(char *out,const char *path) {snprintf(out,2048,"%s%s",root,path);}
+static FILE *test_fopen(const char *path,const char *mode) {char p[2048];mapped(p,path);return fopen(p,mode);}
+static int test_open(const char *path,int flags,...) {char p[2048];mapped(p,path);return open(p,flags,0600);}
+static int test_mkdir(const char *path,mode_t mode) {char p[2048];mapped(p,path);return mkdir(p,mode);}
+static int test_rename(const char *a,const char *b) {char x[2048],y[2048];mapped(x,a);mapped(y,b);return rename(x,y);}
+static void *instance(void) {return (void *)1;}
+static int brightness(void *unused) {(void)unused;return level;}
+static void setlevel(void *unused,int n) {(void)unused;level=n;}
+static void *control(void *a,int id) {
+    if(id==800050||id==800051)return (void *)(intptr_t)id;
+    return (id==800016||id==30001||id==800040||id==800030||id==800031)?a:0;
+}
+static void show(void *control,int n) {if((intptr_t)control<800050)shown=n;}
+static int is_shown(void *unused){(void)unused;return slide_shown;}
+static int get_page(void *unused){(void)unused;return page;}
+static void next_page(void *unused,int animate){(void)unused;assert(animate==1);page++;}
+static void prev_page(void *unused,int animate){(void)unused;assert(animate==1);page--;}
+static void set_pic(void *unused,const char *p){(void)unused;snprintf(picture,sizeof(picture),"%s",p);}
+static void set_message(void *unused,const char *p){(void)unused;snprintf(message,sizeof(message),"%s",p);}
+static void *lookup(void *h,const char *name) {
+    if(!strcmp(name,"fopen"))return test_fopen;
+    if(!strcmp(name,"open"))return test_open;
+    if(!strcmp(name,"mkdir"))return test_mkdir;
+    if(!strcmp(name,"rename"))return test_rename;
+    if(!strcmp(name,"_ZN16BrightnessHelper11getInstanceEv"))return instance;
+    if(!strcmp(name,"_ZNK16BrightnessHelper13getBrightnessEv"))return brightness;
+    if(!strcmp(name,"_ZN16BrightnessHelper13setBrightnessEi"))return setlevel;
+    if(!strcmp(name,"_ZN7BaseApp15findControlByIDEi"))return control;
+    if(!strcmp(name,"_ZN6ZKBase10setVisibleEb"))return show;
+    if(!strcmp(name,"_ZNK6ZKBase9isVisibleEv"))return is_shown;
+    if(!strcmp(name,"_ZNK13ZKSlideWindow14getCurrentPageEv"))return get_page;
+    if(!strcmp(name,"_ZN13ZKSlideWindow14turnToNextPageEb"))return next_page;
+    if(!strcmp(name,"_ZN13ZKSlideWindow14turnToPrevPageEb"))return prev_page;
+    if(!strcmp(name,"_ZN6ZKBase16setBackgroundPicEPKc"))return set_pic;
+    if(!strcmp(name,"_ZN10ZKTextView7setTextEPKc"))return set_message;
+    return dlsym(h,name);
+}
+int main(int argc,char **argv) {
+    assert(argc==2);root=argv[1];char p[2048];
+    const char *dirs[]={"/tmp","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space"};
+    for(unsigned i=0;i<sizeof(dirs)/sizeof(dirs[0]);i++){mapped(p,dirs[i]);assert(mkdir(p,0700)==0);}
+    FILE *f=test_fopen("/proc/mounts","w");assert(f);
+    fputs("/dev/sda1 /mnt/usb1 vfat rw 0 0\n/dev/sdb1 /media/USB\\040space vfat rw 0 0\n",f);fclose(f);
+    f=test_fopen("/proc/uptime","w");fputs("42.0\n",f);fclose(f);
+    f=test_fopen("/proc/version","w");fputs("test kernel\n",f);fclose(f);
+    assert(id6_native(12,(void *)2,lookup)==1);assert(!strcmp(picture,"/id6/vehicles/bg-F20.png"));
+    assert(!id6_native(30,(void *)2,lookup));
+    assert(id6_native(31,(void *)2,lookup));assert(page==1);
+    assert(!id6_native(31,(void *)2,lookup));
+    assert(id6_native(30,(void *)2,lookup));assert(page==0);
+    assert(id6_native(105,(void *)2,lookup)==1);assert(vehicle==0);
+    assert(id6_native(13,(void *)2,lookup)==1);
+    for(unsigned i=0;i<6;i++){
+        assert(id6_native(100+i,(void *)2,lookup)==1);vehicle=-1;
+        assert(id6_native(12,(void *)2,lookup)==1);assert(vehicle==(int)i);
+    }
+    assert(!strcmp(picture,"/id6/vehicles/bg-G30.png"));
+    page=1;assert(id6_native(10,(void *)2,lookup)==1);assert(!strcmp(picture,"/id6/background.png"));
+    page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);assert(!strcmp(picture,"/id6/background.png"));
+    slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(!strcmp(picture,"/id6/vehicles/bg-G30.png"));
+    assert(id6_native(106,(void *)2,lookup)==0);
+    assert(id6_native(4,(void *)2,lookup)==1);assert(level==1&&shown==1);
+    assert(id6_native(4,(void *)2,lookup)==1);assert(saved_brightness==63);
+    assert(id6_native(5,(void *)2,lookup)==1);assert(level==63&&shown==0);
+    assert(id6_native(4,0,lookup)==0);assert(level==63);
+    assert(id6_native(1,0,lookup)==1);assert(id6_native(3,0,lookup)==1);
+    usleep(100000);
+    f=test_fopen("/tmp/id6-rx.log","a");fputs("AA 55 RX\n",f);fclose(f);
+    assert(id6_native(2,0,lookup)==1);assert(id6_native(3,0,lookup)==0);
+    for(int i=0;i<30&&worker_busy;i++)usleep(100000);
+    assert(!worker_busy);
+    f=test_fopen("/media/USB space/ID6-DIAG-NATIVE/STATUS.txt","r");assert(f);fclose(f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log","r");assert(f);
+    char data[32];assert(fgets(data,sizeof(data),f));fclose(f);assert(!strcmp(data,"AA 55 RX\n"));
+    assert(id6_native(1,0,lookup)==1);usleep(100000);started=p_time(0)-601;
+    assert(!id6_native(3,0,lookup));
+    for(int i=0;i<30&&worker_busy;i++)usleep(100000);
+    assert(!worker_busy&&!capturing);
+    /* Snapshot writes never grow beyond 4 MiB, even for an oversized source. */
+    f=test_fopen("/tmp/id6-rx.log","w");assert(f);
+    char block[4096]={0};for(int i=0;i<1030;i++)assert(fwrite(block,1,sizeof(block),f)==sizeof(block));fclose(f);
+    assert(export_volume("/mnt/usb1"));
+    mapped(p,"/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log");struct stat st;
+    assert(stat(p,&st)==0&&st.st_size==4194304);
+    /* A destination symlink must not overwrite an unrelated file. */
+    assert(write_file("/tmp/protected","SAFE",4));
+    assert(unlink(p)==0);char target[2048];mapped(target,"/tmp/protected");
+    assert(symlink(target,p)==0);assert(!export_volume("/mnt/usb1"));
+    f=test_fopen("/tmp/protected","r");assert(f);assert(fread(data,1,4,f)==4);fclose(f);
+    assert(!memcmp(data,"SAFE",4));assert(unlink(p)==0);
+    mapped(p,"/tmp/id6-rx.log");assert(unlink(p)==0);
+    assert(export_volume("/mnt/usb1"));
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log","r");assert(f);
+    assert(fgets(data,sizeof(data),f));fclose(f);assert(!strncmp(data,"RX unavailable:",15));
+    /* Unknown owner marker must prevent all writes in an existing folder. */
+    assert(write_file("/mnt/usb1/ID6-DIAG-NATIVE/.id6-native-owned","foreign",7));
+    assert(!export_volume("/mnt/usb1"));
+    puts("NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK");return 0;
+}

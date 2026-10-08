@@ -1,0 +1,19 @@
+{
+  "version": "id6-v5-r19",
+  "build_directory": "build/id6-r19-20261009-075228-8d6c48",
+  "image": "UI-ID6-r19.img",
+  "img_bytes": 20431420,
+  "max_img_bytes": 20689468,
+  "remaining_bytes": 258048,
+  "img_sha256": "4823ccbdb5856fe970f8b3647e99ee19bb3744e9a6b9c3366d8923adfd9680db",
+  "linux_mksquashfs": "xz, block size 131072",
+  "linux_readonly_kernel_mount_full_tree_diff": true,
+  "final_img_extraction_full_sha256_verified_files": 1611,
+  "native_c_harness": "NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK",
+  "pytest_related_passed": 111,
+  "card_size": [550, 600],
+  "top_bottom_margin": 60,
+  "card_gap": 60,
+  "device_verified": false,
+  "ambient_light_switch_fixed": false
+}

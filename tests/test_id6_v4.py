@@ -57,17 +57,19 @@ def test_five_column_geometry_keeps_ids_and_routes(tmp_path):
     assert Image.open(tmp_path/'ui/HomePage/home_icon_carinfo_n.png').size==(WIDTH,HEIGHT)
 
 
-@pytest.fixture(scope='module')
-def grid_binary():
+@pytest.fixture(scope='module',params=(3,4,5))
+def grid_binary(request):
     stock=(OTA_TREE/'lib/libzkgui.so').read_bytes()
-    return patch_grid(patch(stock,diag=True,menu=True).data,stock),find_anchors(Elf(stock))
+    return (patch_grid(patch(stock,diag=True,menu=True).data,stock,cols=request.param),
+            find_anchors(Elf(stock)),request.param)
 
 
 @pytest.mark.parametrize('table',TABLES)
 @pytest.mark.parametrize('item',range(8))
-@pytest.mark.parametrize('page',(0,1))
+@pytest.mark.parametrize('page',(0,1,2))
 def test_native_idrive_all_rotation_tables(grid_binary,table,item,page):
-    data,anc=grid_binary; core=SoCore(data); e=Elf(data)
+    data,anc,cols=grid_binary; core=SoCore(data); e=Elf(data)
+    if cols != 3 and page == 2:pytest.skip('Two-page layout')
     core.write_u32(anc.G+0x90,0x60000001)
     core.write_u32(anc.G+0x7c,0x60000002)
     core.stub(e.plt_stub('_ZNK13ZKSlideWindow14getCurrentPageEv'),'page',ret=page)
@@ -80,4 +82,6 @@ def test_native_idrive_all_rotation_tables(grid_binary,table,item,page):
     assert core.passthrough[0]=='exit'
     assert core.calls[-1][0:3]==('select',0x60000002,RADIOS[item])
     turns=[x[0] for x in core.calls if x[0] in ('prev','next')]
-    assert turns==([] if page==item//5 else ['next' if item>=5 else 'prev'])
+    expected=(['next' if item//cols>page else 'prev']*abs(item//cols-page) if cols==3
+              else ([] if page==item//cols else ['next' if item>=cols else 'prev']))
+    assert turns==expected

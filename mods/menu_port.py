@@ -126,7 +126,7 @@ class MenuPatch:
 
 
 # ---------------------------------------------------------------------------- the port
-def build_block(anc: ma.Anchors, helpers: dict[str, int]) -> Block:
+def build_block(anc: ma.Anchors, helpers: dict[str, int], main_indices=None) -> Block:
     off = anc.widget_off
     for w in (APP, APP_CN, APP_NP, APP_CNNP, HOVER, LEFT):
         assert w in off, f"widget {w} not found in mainActivity::onCreate"
@@ -193,6 +193,13 @@ def build_block(anc: ma.Anchors, helpers: dict[str, int]) -> Block:
         blk.I("cmp r0, #0")
         blk.I(f"bne #@sel_{n}")
     blk.I(f"ldr {R}, [{R}, #{anc.menu_field_off}]")
+    if main_indices is not None:
+        for index,original in enumerate(main_indices):
+            blk.I(f'cmp {R}, #{index}')
+            blk.I(f'beq #@remap{index}')
+        blk.I('b #@LAND')
+        for index,original in enumerate(main_indices):
+            blk.L(f'remap{index}');blk.I(f'mov {R}, #{original}');blk.I('b #@chain0')
     blk.I("b #@chain0")
     plan = {'np': [(0, 'Lk3'), (1, 'Lk2')],
             'cn': [(0, 'PT2'), (1, 'Lk6'), (2, 'Lk7')],
@@ -264,9 +271,19 @@ def plan_edits(anc: ma.Anchors, labels: dict[str, int]) -> list[tuple[int, int]]
     return edits
 
 
-def build(elf: Elf, base: int) -> MenuPatch:
+def build(elf: Elf, base: int, *, main_indices=None) -> MenuPatch:
     """Assemble the port for `elf` at virtual address `base` (inside the caller's cave)."""
     ext, anc, helpers = context(elf)
-    blk = build_block(anc, helpers)
+    blk = build_block(anc, helpers,main_indices)
     blob, labels = blk.build(base, ext)
-    return MenuPatch(blob, base, labels, plan_edits(anc, labels), anc)
+    edits=plan_edits(anc,labels)
+    if main_indices is not None:
+        f=anc.tile_funcs[1]
+        old=dict(edits)
+        for index,original in enumerate(main_indices):
+            at=f.table_at+4*(index+1);source=f.table_at+4*(original+1)
+            word=old.get(source,elf.u32(source))
+            imm=word&0xffffff;imm=imm-(1<<24) if imm&(1<<23) else imm
+            target=source+8+imm*4
+            edits=[x for x in edits if x[0]!=at]+[(at,b_word(14,at,target))]
+    return MenuPatch(blob, base, labels, edits, anc)

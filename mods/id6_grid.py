@@ -18,7 +18,9 @@ EXPECTED = (
 RADIOS=(22001,22002,22003,22004,22009,22010,22011,22012)
 
 
-def patch_grid(data, pristine):
+def patch_grid(data, pristine, *, cols=5, item_count=8):
+    if cols not in (3, 4, 5):
+        raise ValueError('Only 3/4/5-column layouts are supported')
     e=Elf(data); original=Elf(pristine); anc=find_anchors(original)
     assert anc.widget_off[30001]==0x90 and anc.widget_off[94001]==0x7c
     for table,targets in zip(TABLES,EXPECTED):
@@ -31,32 +33,56 @@ def patch_grid(data, pristine):
     base=p[2]+p[4]
     assert base%4==0
     block=Block()
+    if item_count not in (6,8):raise ValueError('Unsupported menu count')
     for i,radio in enumerate(RADIOS):
         block.L(f'item{i}')
         block.I('push {r4, lr}')
         block.G(4,'G')
         block.I('ldr r0, [r4, #0x90]')
         block.I('bl #@getpage')
-        block.I(f'cmp r0, #{i//5}')
-        block.I(f'beq #@select{i}')
-        block.I('ldr r0, [r4, #0x90]')
-        block.I('mov r1, #0')
-        block.I('bl #@'+('next' if i>=5 else 'prev'))
+        if cols == 3:
+            # Three pages: jumping from page 0 to 2 requires two turns.
+            # Branch on the initial page instead of assuming turn is synchronous.
+            for current in range(3):
+                block.I(f'cmp r0, #{current}')
+                block.I(f'beq #@from{i}_{current}')
+            block.I(f'b #@select{i}')
+            for current in range(3):
+                block.L(f'from{i}_{current}')
+                for _ in range(abs(i//cols-current)):
+                    block.I('ldr r0, [r4, #0x90]')
+                    block.I('mov r1, #0')
+                    block.I('bl #@'+('next' if i//cols>current else 'prev'))
+                block.I(f'b #@select{i}')
+        else:
+            block.I(f'cmp r0, #{i//cols}')
+            block.I(f'beq #@select{i}')
+            block.I('ldr r0, [r4, #0x90]')
+            block.I('mov r1, #0')
+            block.I('bl #@'+('next' if i>=cols else 'prev'))
         block.L(f'select{i}')
         block.I('ldr r0, [r4, #0x7c]')
         block.I(f'movw r1, #{radio}')
         block.I('bl #@check')
         block.I('pop {r4, lr}')
         block.I('b #@exit')
+    if item_count==6:
+        for target in (0,5):
+            block.L(f'wrap{target}')
+            block.I('push {r4, lr}');block.G(4,'G')
+            block.I(f'mov r0, #{target}')
+            block.I(f'str r0, [r4, #{anc.menu_field_off}]')
+            block.I('pop {r4, lr}');block.I(f'b #@item{target}')
     ext=dict(G=anc.G, getpage=e.plt_stub('_ZNK13ZKSlideWindow14getCurrentPageEv'),
              next=e.plt_stub('_ZN13ZKSlideWindow14turnToNextPageEb'),
              prev=e.plt_stub('_ZN13ZKSlideWindow14turnToPrevPageEb'),
              check=e.plt_stub('_ZN12ZKRadioGroup12setCheckedIDEi'),exit=0x22a30c)
     blob,labels=block.build(base,ext)
     out=bytearray(data+blob)
-    for table in TABLES:
+    for direction,table in enumerate(TABLES):
         for i in range(8):
-            struct.pack_into('<I',out,table+4*i,b_word(14,table+4*i,labels[f'item{i}']))
+            name=(f'wrap{5 if direction%2==0 else 0}' if item_count==6 and i>=6 else f'item{i}')
+            struct.pack_into('<I',out,table+4*i,b_word(14,table+4*i,labels[name]))
     phoff=struct.unpack_from('<I',out,0x1c)[0]
     entsize=struct.unpack_from('<H',out,0x2a)[0]
     struct.pack_into('<II',out,phoff+index*entsize+16,p[4]+len(blob),p[5]+len(blob))

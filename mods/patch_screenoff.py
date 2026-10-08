@@ -283,7 +283,7 @@ TIMER = [
 ]
 
 
-def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_commands=None, screen_v5=False) -> Patched:
+def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_commands=None, screen_v5=False, screen_native=False, main_indices=None) -> Patched:
     SO = bytearray(clean)
     orig_len = len(SO)
 
@@ -316,7 +316,7 @@ def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_co
 
     if screen_v5:
         from mods.screenoff_v5 import sources
-        touch_lines,timer_lines=sources()
+        touch_lines,timer_lines=sources(native=screen_native)
     else:
         touch_lines,timer_lines=TOUCH,TIMER
     touch_src = expand(touch_lines, diag)
@@ -339,7 +339,7 @@ def build(clean: bytes, diag: bool = False, menu: bool = False, *, diagnostic_co
     mp = None
     if menu:
         from mods import menu_port
-        mp = menu_port.build(elf, end)
+        mp = menu_port.build(elf, end,main_indices=main_indices)
         end = (end + len(mp.blob) + 3) & ~3
     CAVE_SIZE = (end - cave_va + 0xF) & ~0xF
 

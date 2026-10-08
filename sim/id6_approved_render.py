@@ -10,8 +10,15 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
     ui=tree/'ui'; doc=ftu.decode(ui/'main.ftu').data
     n=next(n for n in old.walk(doc) if n.get('id')==menu_id)
     bg=next(n for n in old.walk(doc) if n.get('caption')=='HomeBgWindow')['backgroundPic']
+    if not bg:
+        bg=next(n for n in old.walk(doc) if n.get('id')==800040)['backgroundPic']
     stage=Image.open(ui/bg.lstrip('/')).convert('RGBA')
     d=ImageDraw.Draw(stage); p=n['position']; iw=n['iconSize']['width']
+    if menu_id==30001:
+        for arrow in old.walk(doc):
+            if arrow.get('id')==(800051 if page==0 else 800050):
+                a=arrow['position'];pic=Image.open(ui/arrow['picTab']['pic0']).convert('RGBA')
+                stage.alpha_composite(pic.resize((a['width'],a['height'])),(a['left'],a['top']))
     cols=n['cols']
     for i,item in enumerate(n['items'][page*cols:page*cols+cols]):
         x=round(p['left']+i*p['width']/n['cols']+(p['width']/n['cols']-iw)/2); y=p['top']
@@ -21,7 +28,8 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
         pad=n['iconTextPadding']
         d.text((x+pad['left'],y+pad['top']),item['text'],font=old.font(n['fontSize']),fill=old.INK)
         if i==0 and focus=='idrive':
-            stage.alpha_composite(Image.open(ui/'HomePage/home_right_biao.png').convert('RGBA'),(x,y))
+            overlay=ui/('id6/r19/home-focus.png' if menu_id==30001 and (ui/'id6/r19/home-focus.png').exists() else 'HomePage/home_right_biao.png')
+            stage.alpha_composite(Image.open(overlay).convert('RGBA'),(x,y))
     return stage.convert('RGB')
 
 

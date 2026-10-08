@@ -13,18 +13,18 @@ from mods.id6_details import apply as reflow
 ASSETS=Path(__file__).resolve().parent.parent/'assets/id6-r9'
 
 
-def card(stem,selected=False):
+def card(stem,selected=False,*,width=320):
     col=list(KINDS).index(stem)
     src=Image.open(ASSETS/('connections-atlas-clean.png' if col==4 else 'connections-atlas.png')).convert('RGBA')
     # Native card compositor: preserve bitmap proportions in a body viewport.
     x0=round(src.width*col/5);x1=round(src.width*(col+1)/5)
     cropheight=(x1-x0)*400/318;y0=round(src.height*.227)
-    body=src.crop((x0,y0,x1,round(y0+cropheight))).resize((318,400),Image.Resampling.LANCZOS)
-    im=background((320,470));im.alpha_composite(body,(1,70))
-    im.alpha_composite(chrome((320,62),selected));im.alpha_composite(symbol(KINDS[stem],29),(16,16))
+    body=src.crop((x0,y0,x1,round(y0+cropheight))).resize((width-2,400),Image.Resampling.LANCZOS)
+    im=background((width,470));im.alpha_composite(body,(1,70))
+    im.alpha_composite(chrome((width,62),selected));im.alpha_composite(symbol(KINDS[stem],29),(16,16))
     title,a,b=LABELS[stem]
-    label(im,title,57,17,28,253);label(im,a,18,91,25,284);label(im,b,18,129,22,284)
-    ImageDraw.Draw(im).rectangle((0,69,319,469),outline=(103,108,110))
+    label(im,title,57,17,28,width-67);label(im,a,18,91,25,width-36);label(im,b,18,129,22,width-36)
+    ImageDraw.Draw(im).rectangle((0,69,width-1,469),outline=(103,108,110))
     return im
 
 

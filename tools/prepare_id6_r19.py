@@ -1,0 +1,178 @@
+"""Six-menu OEM ID6 candidate; widget IDs and native routes mapped explicitly."""
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+from PIL import Image,ImageDraw
+from zkfw import ftu
+from mods.id6_theme import walk
+from mods.id6_psdz_port import apply,Originals,BMW,surface,contained,row,HOME_ART
+from mods.id6_v4 import label,ko_font,LABELS
+from mods.id6_v5 import build_library,previews
+from sim.id6_approved_render import home
+from sim.id6_render import native
+
+INDICES=(0,1,2,4,7,6)
+MODELS=('F20','F30','F48','G01','G20','G30')
+CW,CH,TOP,PITCH=550,600,60,610
+STEMS=('home_icon_carinfo','home_icon_zlink','home_icon_carlife','carlife','home_icon_dvr','home_bg')
+
+def card_surface():
+    return surface((CW,CH),home=True,horizon=410-TOP,horizon_line=False)
+
+
+def button(wid,caption,text,x,y,w=290,h=50):
+    return dict(id=wid,caption=caption,position=dict(left=x,top=y,width=w,height=h),
+                text=text,fontSize=24,alignment=37,visible=True,touchable=True,
+                backgroundColor=-1,picTab={'pic0':'id6/r19/button.png','pic1':'id6/r19/button-selected.png'})
+
+
+def prepare(source,dest,out,originals,helper,*,preview_only=False):
+    if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
+    if not preview_only and b'ID6-R19-ARROWS-1' not in helper.read_bytes():
+        raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
+    shutil.copytree(source,dest);ui=dest/'ui';(ui/'id6/r19').mkdir(parents=True,exist_ok=True)
+    resources=apply(dest,originals,Path('assets/id6-r17-generated'),card_width=420)
+    row((290,50)).save(ui/'id6/r19/button.png');row((290,50),True).save(ui/'id6/r19/button-selected.png')
+    base=surface((1920,720),home=True);base.save(ui/'id6/background.png',optimize=True)
+    o=Originals(originals);vehicles=[]
+    try:
+        # Only HOME gets larger assets. Four-column submenus retain their size.
+        for stem in STEMS:
+            suffix,prefix=HOME_ART[stem];art=o.get(suffix,prefix)
+            title,line1,line2=LABELS[stem]
+            if stem=='home_icon_carinfo':line1,line2='차량 정보','차량 상태 보기'
+            if stem=='home_bg':title,line1,line2='화면 끄기','디스플레이 끄기','화면을 탭하면 다시 켜집니다'
+            glyph=Image.open(ui/'HomePage'/f'{stem}_n.png').convert('RGBA').crop((14,15,46,47))
+            for state in ('n','s'):
+                im=Image.new('RGBA',(CW,CH)) if stem=='home_icon_carinfo' else card_surface()
+                if stem!='home_icon_carinfo':im.alpha_composite(contained(art,(CW-24,CH-185)),(12,174))
+                d=ImageDraw.Draw(im);d.rectangle((0,0,CW-1,61),fill=(37,42,45),outline=(93,98,99))
+                if state=='s':im.alpha_composite(row((CW,62),True))
+                d.line((0,69,CW-1,69),fill=(125,130,131));d.rectangle((0,70,CW-1,CH-1),outline=(93,98,99))
+                im.alpha_composite(glyph,(14,15));label(im,title,56,14,31,CW-68)
+                label(im,line1,18,90,29,CW-36);label(im,line2,18,133,24,CW-36)
+                im.save(ui/f'id6/r19/home-{stem}_{state}.png',optimize=True)
+        focus=Image.new('RGBA',(CW,CH));fd=ImageDraw.Draw(focus)
+        fd.rectangle((0,0,CW-1,61),outline=(238,71,44),width=2)
+        fd.line((1,1,1,60),fill=(255,199,112),width=2)
+        focus.save(ui/'id6/r19/home-focus.png',optimize=True)
+        arrow_sources=[]
+        for state,suffix in [('normal','widgetasset/controller_arrow/bitmaps/49ad320bdddb5156tex_arrow_bitmap.png'),
+                             ('pressed','widgetasset/controller_arrow/bitmaps/a9092c249d29cbc5tex_arrow_pressed_bitmap.png')]:
+            art=o.get(suffix,BMW)
+            art.save(ui/f'id6/r19/arrow-right-{state}.png',optimize=True)
+            art.transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(ui/f'id6/r19/arrow-left-{state}.png',optimize=True)
+            r=next(r for r in o.used.values() if r['path'].endswith(suffix))
+            arrow_sources.append(dict(path=r['path'],sha256=r['sha256'],left_transform='horizontal mirror; OEM pixels otherwise unchanged'))
+        for model in MODELS:
+            suffix=(f'hero_myvehicle_{model}/id6hero_{model.lower()}.png' if model in ('F20','F30','F48','G20')
+                    else f'hero_myvehicle_{model}/id6_main_{model.lower()}_hero.png')
+            art=o.get(suffix,BMW);stage=base.copy()
+            stage.alpha_composite(card_surface(),(75,TOP))
+            stage.alpha_composite(contained(art,(CW-24,CH-185)),(87,TOP+174))
+            folder=ui/'id6/vehicles';folder.mkdir(exist_ok=True)
+            stage.save(folder/f'bg-{model}.png',optimize=True)
+            art.save(folder/f'{model}.png',optimize=True)
+            r=next(r for r in o.used.values() if r['path'].endswith(suffix))
+            vehicles.append(dict(model=model,path=r['path'],sha256=r['sha256']))
+    finally:o.close()
+    # New controls are looked up by ID, never inserted in generated native global arrays.
+    for path in ui.glob('main*.ftu'):
+        doc=ftu.decode(path);scale=doc.data['position']['width']/1920
+        p=dict(left=45,top=TOP,width=PITCH*3,height=CH)
+        for n in walk(doc.data):
+            if n.get('id')==30001:
+                n['items']=[n['items'][i] for i in INDICES];n['cols']=3
+                for item in n['items']:
+                    item['picTab']={k:'id6/r19/home-'+Path(v).name for k,v in item['picTab'].items()}
+                n['position']={k:round(v*scale) for k,v in p.items()}
+                n['iconSize']=dict(width=round(CW*scale),height=round(CH*scale))
+            elif n.get('id') in (30002,30003,30004):n['iconSize']['width']=round(420*scale)
+            elif n.get('id')==94001:
+                n['radiobuttons']=n['radiobuttons'][:6]
+                n['position']=dict(left=0,top=0,width=round(PITCH*3*scale),height=round(CH*scale))
+                for i,b in enumerate(n['radiobuttons']):
+                    b['position']=dict(left=round(((PITCH-CW)//2+i%3*PITCH)*scale),top=0,width=round(CW*scale),height=round(CH*scale))
+                    b['picTab']={'pic2':'/id6/r19/home-focus.png'}
+            elif n.get('caption')=='hoverWindow':n['position']={k:round(v*scale) for k,v in p.items()}
+            elif n.get('caption')=='HomeBgWindow':n['backgroundPic']='';n['backgroundColor']=-1
+        underlay=dict(id=800040,caption='ID6VehicleBackground',position=doc.data['position'].copy(),
+                      visible=True,touchable=False,backgroundColor=-1,backgroundPic='/id6/vehicles/bg-F20.png')
+        doc.data={'window__800040':underlay,**doc.data}
+        # Blank window must stay last, above every touchable navigation control.
+        blank_key=next(k for k,n in doc.data.items() if isinstance(n,dict) and n.get('id')==800016)
+        blank=doc.data.pop(blank_key)
+        for wid,direction,x in [(800050,'left',8),(800051,'right',1864)]:
+            doc.data[f'button__{wid}']=dict(id=wid,caption='ID6Page'+direction.title(),
+                position=dict(left=round(x*scale),top=round((TOP+(CH-96)//2)*scale),width=round(48*scale),height=round(96*scale)),
+                visible=False,touchable=True,backgroundColor=-1,
+                picTab={'pic0':f'id6/r19/arrow-{direction}-normal.png','pic1':f'id6/r19/arrow-{direction}-pressed.png'})
+        doc.data[blank_key]=blank
+        path.write_bytes(ftu.encode(doc))
+    for path in ui.glob('settings*.ftu'):
+        doc=ftu.decode(path);scale=doc.data['position']['width']/1920
+        parent=next(n for n in walk(doc.data) if n.get('caption')=='SettingsBgWindow')
+        for wid,cap,text,x in [(800020,'ID6VehicleChoose','차량 그림 선택',60),
+                               (800021,'ID6LogStart','진단 로그 시작',1110),(800022,'ID6LogExport','로그 종료 / 내보내기',1440)]:
+            b=button(wid,cap,text,x,660)
+            b['position']={k:round(v*scale) for k,v in b['position'].items()}
+            parent[f'button__{wid}']=b
+        parent['textview__800031']=dict(id=800031,caption='ID6LogStatus',
+            position=dict(left=round(1110*scale),top=round(614*scale),width=round(650*scale),height=round(40*scale)),
+            text='로그: 최대 10분 / 4MiB · USB 최신본 갱신',fontSize=round(19*scale),backgroundColor=-1)
+        path.write_bytes(ftu.encode(doc))
+    for path in ui.glob('bg*.ftu'):
+        doc=ftu.decode(path);scale=doc.data['position']['width']/1920
+        for n in walk(doc.data):
+            cap=n.get('caption','');wid=n.get('id',0)
+            if cap=='headWindow':
+                im=surface((1920,100));label(im,'차량 그림 선택',192,27,32,900);im.save(ui/'id6/r19/vehicle-title.png')
+                n['backgroundPic']='id6/r19/vehicle-title.png'
+            if 22005<=wid<=22010 or 22040<=wid<=22045:
+                i=wid-(22005 if wid<=22010 else 22040);model=MODELS[i];n['text']=model;n['fontSize']=round(24*scale)
+                n['alignment']=37
+                n['position']=dict(left=round((170+i%3*500)*scale),top=round((40+i//3*220)*scale),width=round(420*scale),height=round(200*scale))
+                n['picTab']={'pic0':f'id6/r19/model-{model}.png','pic2':f'id6/r19/model-{model}-selected.png'}
+                n['iconPosition']=dict(left=0,top=0,width=n['position']['width'],height=n['position']['height'])
+                n['textPosition']=dict(left=0,top=round(160*scale),width=n['position']['width'],height=round(36*scale))
+            if cap=='customWindow':n['visible']=False;n['touchable']=False
+        doc.data['textview__800030']=dict(id=800030,caption='ID6VehicleSaveStatus',position=dict(left=round(250*scale),top=round(650*scale),width=round(1450*scale),height=round(50*scale)),text='차량 그림을 선택하면 저장됩니다. 홈 버튼으로 돌아가세요.',fontSize=round(24*scale),backgroundColor=-1)
+        path.write_bytes(ftu.encode(doc))
+    for model in MODELS:
+        for selected in (False,True):
+            im=row((420,200),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(396,155)),(12,0))
+            im.save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.png',optimize=True)
+    (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True))
+    shutil.copyfile(helper,dest/'lib/libid6native.so')
+    previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
+    coverage=[]
+    for path in sorted(ui.glob('*.ftu')):
+        if '_' in path.stem or path.stem=='main':continue
+        doc=ftu.decode(path).data
+        panels=[n['caption'] for n in doc.values() if isinstance(n,dict) and n.get('caption')
+                and 110000<=n.get('id',0)<120000 and n.get('caption')!='headWindow'
+                and n.get('position',{}).get('width',0)>150 and n.get('position',{}).get('height',0)>80]
+        for panel in [None,*panels]:
+            name=f'all-{path.stem}-{panel or "default"}.png'
+            native(dest,path.stem,panel,language='ko_KR',font_fn=ko_font).save(out/name)
+            coverage.append(dict(layout=path.name,panel=panel,file=name))
+    # Remove obsolete third-page preview if inherited; fresh output never has it.
+    from html import escape
+    html='<!doctype html><meta charset="utf-8"><title>ID6 r19</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r19 / 3+3</h1><p>실제 FTU/PNG 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
+    for p in sorted(out.glob('*.png')):html+=f'<section><h2>{escape(p.name)}</h2><img src="{escape(p.name)}"></section>'
+    (out/'gallery.html').write_text(html,encoding='utf8')
+    manifest=dict(revision='r19-UI-DRAFT' if preview_only else 'r19-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+                  resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,horizon_screen_y=410,card_top=TOP,card_horizon_y=410-TOP,card_horizon_line=False,card_size=[CW,CH],
+                  tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()})
+    if preview_only:manifest['release_blockers']=['Current native helper not Linux compiled', 'UI draft is not a flashable release']
+    (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
+    print(out.resolve())
+
+
+if __name__=='__main__':
+    ap=argparse.ArgumentParser()
+    for n in ('source','dest','out','originals','helper'):ap.add_argument(n,type=Path)
+    ap.add_argument('--preview-only',action='store_true')
+    a=ap.parse_args();prepare(a.source,a.dest,a.out,a.originals,a.helper,preview_only=a.preview_only)

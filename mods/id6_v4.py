@@ -63,21 +63,21 @@ def label(im, text, x, y, size, max_width):
     d.text((x, y), text, font=ko_font(size), fill=(235,237,239), anchor='lt')
 
 
-def card(stem, selected=False, *, lines=None):
+def card(stem, selected=False, *, lines=None, width=WIDTH, height=HEIGHT):
     title, line1, line2 = LABELS[stem]
     if lines is not None:line1,line2=lines
-    im = Image.new('RGBA', (WIDTH, HEIGHT))
-    im.alpha_composite(art.chrome((WIDTH, 62), selected))
+    im = Image.new('RGBA', (width, height))
+    im.alpha_composite(art.chrome((width, 62), selected))
     atlas, col, kind, *_ = art.CARDS[stem]
     src = Image.open(art.ASSETS/art.SOURCES[atlas]).convert('RGBA')
     x0, x1 = art.X_BOUNDS[col]
-    im.alpha_composite(src.crop((x0,212,x1,652)).resize((WIDTH-2,HEIGHT-70), Image.Resampling.LANCZOS), (1,70))
+    im.alpha_composite(src.crop((x0,212,x1,652)).resize((width-2,height-70), Image.Resampling.LANCZOS), (1,70))
     d = ImageDraw.Draw(im)
-    d.rectangle((0,69,WIDTH-1,HEIGHT-1), outline=(103,108,110))
+    d.rectangle((0,69,width-1,height-1), outline=(103,108,110))
     im.alpha_composite(header_icon(kind),(14,15))
-    label(im,title,57,17,28,WIDTH-67)
-    label(im,line1,18,91,25,WIDTH-36)
-    label(im,line2,18,129,22,WIDTH-36)
+    label(im,title,57,17,28,width-67)
+    label(im,line1,18,91,25,width-36)
+    label(im,line2,18,129,22,width-36)
     return im
 
 
@@ -129,15 +129,16 @@ def restore_bluetooth(tree, baseline=OTA_TREE):
     return restored
 
 
-def home_layout(tree):
+def home_layout(tree, *, cols=COLS, width=WIDTH, pitch=PITCH, position=None):
+    position=POSITION.copy() if position is None else position.copy()
     ui=tree/'ui'
     for stem in LABELS:
         for state in ('n','s'):
-            card(stem,state=='s').save(ui/'HomePage'/f'{stem}_{state}.png')
-    focus=Image.new('RGBA',(WIDTH,HEIGHT))
+            card(stem,state=='s',width=width).save(ui/'HomePage'/f'{stem}_{state}.png')
+    focus=Image.new('RGBA',(width,HEIGHT))
     d=ImageDraw.Draw(focus)
     # Transparent centre preserves the baked Korean titles under iDrive focus.
-    d.rectangle((0,0,WIDTH-1,61),outline=(249,84,47,255),width=3)
+    d.rectangle((0,0,width-1,61),outline=(249,84,47,255),width=3)
     d.line((2,2,2,59),fill=(255,204,125,255),width=3)
     focus.save(ui/'HomePage/home_right_biao.png')
     if (ui/'id6/home-power.png').exists():
@@ -149,17 +150,17 @@ def home_layout(tree):
     doc=ftu.decode(ui/'main.ftu')
     for n in walk(doc.data):
         if n.get('id') in (30001,30002,30003,30004):
-            n['position']=POSITION.copy()
-            n['cols']=COLS
-            n['iconSize']=dict(width=WIDTH,height=HEIGHT)
+            n['position']=position.copy()
+            n['cols']=cols
+            n['iconSize']=dict(width=width,height=HEIGHT)
             for item in n['items']:
                 item['text']=''
         if n.get('caption')=='hoverWindow':
-            n['position']=POSITION.copy()
+            n['position']=position.copy()
         if n.get('id')==94001:
-            n['position']=dict(left=0,top=0,width=POSITION['width'],height=HEIGHT)
+            n['position']=dict(left=0,top=0,width=position['width'],height=HEIGHT)
             for i,b in enumerate(n['radiobuttons']):
-                b['position']=dict(left=(PITCH-WIDTH)//2+(i%COLS)*PITCH,top=0,width=WIDTH,height=HEIGHT)
+                b['position']=dict(left=(pitch-width)//2+(i%cols)*pitch,top=0,width=width,height=HEIGHT)
     (ui/'main.ftu').write_bytes(ftu.encode(doc))
 
 

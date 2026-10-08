@@ -99,11 +99,19 @@ def previews(tree,out):
         '21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.\n',encoding='utf-8')
 
 
-def build_library():
+def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False):
     original=(OTA_TREE/'lib/libzkgui.so').read_bytes()
-    data=patch(original,diag=True,menu=True,diagnostic_commands=commands(),screen_v5=True).data
-    data=patch_grid(enable_rx_log(data),original)
-    data,_=runtime(data);data,_=gauge_patch(data)
+    screen=patch(original,diag=True,menu=True,diagnostic_commands=commands(),screen_v5=True,screen_native=native_helper,main_indices=main_indices)
+    data=screen.data
+    data=patch_grid(enable_rx_log(data),original,cols=grid_cols,item_count=len(main_indices) if main_indices else 8)
+    dispatcher=None
+    if native_helper:
+        from mods.native_id6_patch import apply as native_patch
+        data,labels=native_patch(data,original,screen);dispatcher=labels['dispatch']
+        if details:
+            from mods.id6_device_features import patch as device_features
+            data=device_features(data,original,screen,dispatcher)
+    data,_=runtime(data,native_dispatch=dispatcher);data,_=gauge_patch(data)
     return data
 
 
@@ -128,18 +136,24 @@ def build(dest,out):
     new_assets=[dest/'ui/HomePage'/f'{stem}_{state}.png' for stem in KINDS for state in ('n','s')]
     new_assets += [dest/'ui/id6/gauges/background.png',*list((dest/'ui/dash').glob('dash_bg*.png'))]
     optimized_extra=optimize_tree(dest,paths=new_assets,min_quality=90,max_quality=96)
+    from mods.id6_r15_home import apply as four_column_home
+    four_column_home(dest)
     hidden=hide_back_buttons(dest)
     previews(dest,out)
     manifest=dict(revision='ID6-v5-validation-candidate',base_app_version='T113-01-02-20260910-01',
         base_sha256=hashlib.sha256(OTA_IMG.read_bytes()).hexdigest(),
-        main_layout='5 + 3; Korean; no visible power button',restored_layouts=restored,
+        main_layout='4 + 4; Korean; lossless RGBA cards; no visible power button',restored_layouts=restored,
         screen_off='SDK screenOff on release; touch to wake; no timed auto recovery',
         brightness='physical floor 40 -> 38; 41 -> 40; persisted setting unchanged',
         diagnostics='r14: 2580 fresh RX; 2582 stop/export; 600s/4MiB stop; rotate completed ID6 exports at 8 sessions/128MiB',
         optimization=optimized,max_wrapped_bytes=20689468,CAN_version_bypass=False,
         final_asset_optimization=optimized_extra,
         open_surface_panels=open_panels,
-        ambient_fix=False,device_tested=False,icons='user-selected v4 home restored; no visible power decoration',
+        ambient_fix=False,device_tested=False,
+        hardware_issues='r14: no USB diagnostic folder; reboot logo on touch after screenOff; unresolved in this UI-only candidate',
+        release_blockers=['USB diagnostics folder absent on r14 device',
+                          'touch after screenOff reboots r14 device'],
+        icons='user-selected v4 home restored; no visible power decoration',
         hidden_back_buttons=hidden,decorative_left_rail=False,
         sports_display='native dashboard speed 0-260 km/h; RPM 0-6 x1000; needle hooks; not device tested',
         tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()

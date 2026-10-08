@@ -4,7 +4,7 @@ from mods.elf32 import Elf
 from mods.menu_port import Block, b_word
 
 
-def apply(data):
+def apply(data, *, native_dispatch=None):
     e=Elf(data)
     parser=e.sym('_Z13parseProtocoliPKhj'); hook=parser+0x1dc
     assert e.u32(hook)==(b_word(14,hook,e.plt_stub('__android_log_print'))|0x01000000)
@@ -16,8 +16,12 @@ def apply(data):
     b.L('rx'); b.I('push {r0-r8, lr}')
     b.I('bl #@androidlog')
     b.I('cmp r9, #4096'); b.I('bhi #@done')
-    b.G(0,'enabled');b.I('mov r1, #0');b.I('bl #@access')
-    b.I('cmp r0, #0');b.I('bne #@done')
+    if native_dispatch is None:
+        b.G(0,'enabled');b.I('mov r1, #0');b.I('bl #@access')
+        b.I('cmp r0, #0');b.I('bne #@done')
+    else:
+        b.I('mov r0, #3');b.I('mov r1, #0');b.I('bl #@native_dispatch')
+        b.I('cmp r0, #0');b.I('beq #@done')
     b.G(0,'path');b.G(1,'mode');b.I('bl #@fopen')
     b.I('cmp r0, #0');b.I('beq #@done');b.I('mov r5, r0')
     b.I('mov r1, #0');b.I('mov r2, #2');b.I('bl #@fseek')
@@ -39,6 +43,7 @@ def apply(data):
     b.I('cmp r5, #41');b.I('moveq r1, #40');b.I('b #@dimreturn')
     ext={n:e.plt_stub(n) for n in ('access','fopen','fseek','ftell','fwrite','fclose','time','fprintf')}
     ext.update(androidlog=e.plt_stub('__android_log_print'),dimreturn=0x121554)
+    if native_dispatch is not None:ext['native_dispatch']=native_dispatch
     strings={'enabled':b'/tmp/id6-rx-enabled\0','path':b'/tmp/id6-rx.log\0','mode':b'ab\0','newline':b'\n\0',
              'timestamp':b'[%u] zkgui: \0'}
     # Determine block length; literal values do not affect its size.

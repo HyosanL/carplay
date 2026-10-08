@@ -10,6 +10,9 @@ def stage(tree,preview,dest):
     tree,preview,dest=map(Path,(tree,preview,dest))
     if dest.exists():raise FileExistsError(dest)
     manifest=json.loads((preview/'manifest.json').read_text(encoding='utf-8'))
+    if manifest.get('release_blockers'):
+        raise ValueError('UI-only candidate cannot be staged for installation: '+
+                         '; '.join(manifest['release_blockers']))
     expected=manifest['tree_sha256']
     def hashes(root):
         return {p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
