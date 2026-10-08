@@ -28,7 +28,7 @@ LIMIT=20689468
 
 def build(host,port,user,password):
     os.chdir(ROOT)
-    run='id6-r19-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
+    run='id6-r20-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
     # Host keys stay outside the repository. Pin a first-use localhost VM key.
@@ -87,17 +87,17 @@ def build(host,port,user,password):
             for p in sorted(pack.rglob('*')):tar.add(p,arcname=p.relative_to(pack).as_posix(),recursive=False)
         s.put(str(archive),remote+'/tree.tar')
         execute('mkdir '+shlex.quote(remote+'/source-tree')+' && tar --no-same-owner -xf '+shlex.quote(remote+'/tree.tar')+' -C '+shlex.quote(remote+'/source-tree'))
-        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r19.sqfs'),sudo=True)
-        sqfs=local/'UI-ID6-r19.sqfs';s.get(remote+'/UI-ID6-r19.sqfs',str(sqfs));s.close()
-        img=local/'UI-ID6-r19.img';manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
+        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r20.sqfs'),sudo=True)
+        sqfs=local/'UI-ID6-r20.sqfs';s.get(remote+'/UI-ID6-r20.sqfs',str(sqfs));s.close()
+        img=local/'UI-ID6-r20.img';manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
         manifest.update(linux_kernel_mount_and_full_tree_diff=True,max_wrapped_bytes=LIMIT,
                         img_sha256=hashlib.sha256(img.read_bytes()).hexdigest(),img_bytes=img.stat().st_size)
         saved=local/'manifest.json';saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
         extracted=local/'final-extracted';unpack(img,extracted);verify(extracted,saved)
-        (local/'UI-ID6-r19.img.sha256').write_text(manifest['img_sha256']+'  UI-ID6-r19.img\n',encoding='ascii')
+        (local/'UI-ID6-r20.img.sha256').write_text(manifest['img_sha256']+'  UI-ID6-r20.img\n',encoding='ascii')
         manifest['final_extraction_all_hashes_verified']=True
         saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
-        print('ID6_R19_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
+        print('ID6_R20_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
         return local
     finally:
         client.close();(local/'ubuntu-build.log').write_text('\n'.join(log),encoding='utf8')

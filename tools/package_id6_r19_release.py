@@ -13,14 +13,14 @@ def package(build):
     assert m['linux_kernel_mount_and_full_tree_diff']
     assert m['final_extraction_all_hashes_verified']
     assert m['img_bytes'] <= m['max_wrapped_bytes']
-    assert hashlib.sha256((build/'UI-ID6-r19.img').read_bytes()).hexdigest()==m['img_sha256']
+    assert hashlib.sha256((build/'UI-ID6-r20.img').read_bytes()).hexdigest()==m['img_sha256']
     for rel,digest in m['tree_sha256'].items():
         assert hashlib.sha256((build/'pack-tree'/rel).read_bytes()).hexdigest()==digest,rel
-    for folder,name in [('previews','ID6-r19-previews.zip'),('pack-tree','ID6-r19-verified-tree.zip')]:
+    for folder,name in [('previews','ID6-r20-previews.zip'),('pack-tree','ID6-r20-verified-tree.zip')]:
         with zipfile.ZipFile(build/name,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
             for p in sorted((build/folder).rglob('*')):
                 if p.is_file():z.write(p,p.relative_to(build/folder).as_posix())
-    shutil.copyfile(Path('releases/id6-v5-r19/README.md'),build/'README.md')
+    shutil.copyfile(Path('releases/id6-v5-r20/README.md'),build/'README.md')
     print(build)
 
 

@@ -52,6 +52,19 @@ def test_vehicle_radio_intercepts_only_model_controls(binary,wid):
     assert c.call(e.sym('_ZN10bgActivity16onCheckedChangedEP12ZKRadioGroupi'),r0=THIS,r1=0x60002000,r2=wid)==1
     assert c.calls[-1][:3]==('native',100+wid-(22005 if wid<22040 else 22040),THIS)
 
+@pytest.mark.parametrize('offset',(22100,22200))
+@pytest.mark.parametrize('index',range(28))
+def test_extended_oem_model_radio_dispatch(binary,offset,index):
+    data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
+    c.stub(labels['dispatch'],'native',ret=1)
+    assert c.call(e.sym('_ZN10bgActivity16onCheckedChangedEP12ZKRadioGroupi'),r0=THIS,r1=0x60002000,r2=offset+index)==1
+    assert c.calls[-1][:3]==('native',100+index,THIS)
+
+def test_home_is_eighty_percent_with_unchanged_gap():
+    from tools.prepare_id6_r19 import CW,CH,PITCH,TOP
+    assert (CW*3+(PITCH-CW)*2)==round((550*3+60*2)*.8)
+    assert CH==600*.8 and PITCH-CW==60 and TOP==(720-CH)//2
+
 def test_ui_refresh_timer_has_ui_activity_and_repeats(binary):
     data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
     c.stub(labels['dispatch'],'native',ret=1)
@@ -155,7 +168,7 @@ def test_original_arrows_are_lossless_and_blank_overlay_stays_on_top():
 
 def test_full_home_card_surface_has_glow_without_hard_background_line():
     from tools.prepare_id6_r19 import card_surface,CW,CH,TOP
-    im=card_surface();assert (CW,CH,TOP)==(550,600,60)
+    im=card_surface();assert (CW,CH,TOP)==(432,480,120)
     assert TOP == 720-TOP-CH
     assert im.getpixel((250,410-TOP))[:3]!=(69,83,87)
     assert im.getpixel((250,410-TOP-1))==im.getpixel((250,410-TOP))

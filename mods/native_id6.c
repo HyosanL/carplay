@@ -13,7 +13,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R19-ARROWS-1";
+const char id6_native_capabilities[]="ID6-R20-VEHICLES-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -40,7 +40,9 @@ static void *(*ui_instance)(void);
 static void (*open_activity)(void *,const char *,void *);
 static int vehicle=-1,background_key=-1;
 static int chooser_ready;
-static const char *models[]={"F20","F30","F48","G01","G20","G30"};
+static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F13","F15","F16",
+    "F21","F22","F23","F31","F32","F33","F34","F36","F39","F40","F44","F45","F46","F52","F90","F97","F98"};
+#define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
 static volatile int capturing,requested,worker_busy;
 static time_t started;
 static int saved_brightness,blank;
@@ -201,10 +203,10 @@ static void load_vehicle(void) {
     if(vehicle>=0)return;vehicle=0;
     int fd=p_open("/mnt/extsd/id6-vehicle.txt",O_RDONLY|O_NOFOLLOW);
     if(fd>=0){char value[4]={0};ssize_t n=p_read(fd,value,3);p_close(fd);
-        for(int i=0;i<6;i++)if(n==3&&equal(value,models[i]))vehicle=i;}
+        for(unsigned i=0;i<MODEL_COUNT;i++)if(n==3&&equal(value,models[i]))vehicle=(int)i;}
 }
 static int select_vehicle(unsigned index,void *activity) {
-    if(index>=6)return 0;
+    if(index>=MODEL_COUNT)return 0;
     /* Stock activity initialization checks the former wallpaper preference.
      * Do not turn that programmatic check into a saved vehicle choice. */
     if(!chooser_ready)return 1;
@@ -226,9 +228,11 @@ static int refresh_vehicle(void *activity) {
     int home=is_visible(slide),page=current_page(slide),show=home&&page==0;
     if(visible){void *left=find_control(activity,800050),*right=find_control(activity,800051);
         if(left)visible(left,home&&page==1);if(right)visible(right,home&&page==0);}
-    int key=show?vehicle:6;if(key==background_key)return 1;
-    char name[80];if(show){append(name,sizeof(name),"/id6/vehicles/bg-",models[vehicle]);
-        append(name,sizeof(name),name,".png");}else append(name,sizeof(name),"","/id6/background.png");
+    if(visible)visible(bg,show);
+    if(!show)return 1;
+    int key=vehicle;if(key==background_key)return 1;
+    char name[80];append(name,sizeof(name),"/id6/vehicles/card-",models[vehicle]);
+    append(name,sizeof(name),name,".jpg");
     set_picture(bg,name);background_key=key;return 1;
 }
 /* action 1/2 factory codes; 3 RX gate; 4/5 screen blank/wake.
@@ -245,10 +249,10 @@ int id6_native(unsigned action,void *activity,resolver r) {
     if(action==14){chooser_ready=0;return 1;}
     if(action==13){load_vehicle();
         if(find_control&&set_checked){void *group=find_control(activity,94002);
-            if(group)set_checked(group,22005+vehicle);
-            group=find_control(activity,94009);if(group)set_checked(group,22040+vehicle);}
+            if(group)set_checked(group,22100+vehicle);
+            group=find_control(activity,94009);if(group)set_checked(group,22200+vehicle);}
         chooser_ready=1;return 1;}
-    if(action>=100&&action<106)return select_vehicle(action-100,activity);
+    if(action>=100&&action<100+MODEL_COUNT)return select_vehicle(action-100,activity);
     if(action==10||action==12){if(action==12)background_key=-1;return refresh_vehicle(activity);}
     if(action==30||action==31){
         if(!activity||!find_control||!is_visible||!current_page||!turn_prev||!turn_next)return 0;

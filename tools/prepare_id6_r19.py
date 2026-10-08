@@ -14,11 +14,14 @@ from sim.id6_approved_render import home
 from sim.id6_render import native
 
 INDICES=(0,1,2,4,7,6)
-MODELS=('F20','F30','F48','G01','G20','G30')
-CW,CH,TOP,PITCH=550,600,60,610
+from mods.id6_vehicle_catalog import MODELS
+CW,CH,TOP,PITCH=432,480,120,492
+LEFT=222
+_card_texture=None
 STEMS=('home_icon_carinfo','home_icon_zlink','home_icon_carlife','carlife','home_icon_dvr','home_bg')
 
 def card_surface():
+    if _card_texture is not None:return _card_texture.resize((CW,CH),Image.Resampling.LANCZOS)
     return surface((CW,CH),home=True,horizon=410-TOP,horizon_line=False)
 
 
@@ -30,14 +33,17 @@ def button(wid,caption,text,x,y,w=290,h=50):
 
 def prepare(source,dest,out,originals,helper,*,preview_only=False):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
-    if not preview_only and b'ID6-R19-ARROWS-1' not in helper.read_bytes():
+    if not preview_only and b'ID6-R20-VEHICLES-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
     shutil.copytree(source,dest);ui=dest/'ui';(ui/'id6/r19').mkdir(parents=True,exist_ok=True)
     resources=apply(dest,originals,Path('assets/id6-r17-generated'),card_width=420)
     row((290,50)).save(ui/'id6/r19/button.png');row((290,50),True).save(ui/'id6/r19/button-selected.png')
-    base=surface((1920,720),home=True);base.save(ui/'id6/background.png',optimize=True)
     o=Originals(originals);vehicles=[]
     try:
+        global _card_texture
+        base=o.get('widgetasset/background/bitmaps/6617f57d6ac0b3a4wi_texture2d1_bitmap.png').resize((1920,720),Image.Resampling.LANCZOS)
+        _card_texture=o.get('widgetasset/background/bitmaps/7a2cdd46f8dac0a3wi_texture2d2_bitmap.png')
+        base.save(ui/'id6/background.png',optimize=True)
         # Only HOME gets larger assets. Four-column submenus retain their size.
         for stem in STEMS:
             suffix,prefix=HOME_ART[stem];art=o.get(suffix,prefix)
@@ -46,7 +52,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             if stem=='home_bg':title,line1,line2='화면 끄기','디스플레이 끄기','화면을 탭하면 다시 켜집니다'
             glyph=Image.open(ui/'HomePage'/f'{stem}_n.png').convert('RGBA').crop((14,15,46,47))
             for state in ('n','s'):
-                im=Image.new('RGBA',(CW,CH)) if stem=='home_icon_carinfo' else card_surface()
+                im=card_surface()
                 if stem!='home_icon_carinfo':im.alpha_composite(contained(art,(CW-24,CH-185)),(12,174))
                 d=ImageDraw.Draw(im);d.rectangle((0,0,CW-1,61),fill=(37,42,45),outline=(93,98,99))
                 if state=='s':im.alpha_composite(row((CW,62),True))
@@ -67,13 +73,15 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             r=next(r for r in o.used.values() if r['path'].endswith(suffix))
             arrow_sources.append(dict(path=r['path'],sha256=r['sha256'],left_transform='horizontal mirror; OEM pixels otherwise unchanged'))
         for model in MODELS:
-            suffix=(f'hero_myvehicle_{model}/id6hero_{model.lower()}.png' if model in ('F20','F30','F48','G20')
-                    else f'hero_myvehicle_{model}/id6_main_{model.lower()}_hero.png')
-            art=o.get(suffix,BMW);stage=base.copy()
-            stage.alpha_composite(card_surface(),(75,TOP))
-            stage.alpha_composite(contained(art,(CW-24,CH-185)),(87,TOP+174))
+            suffix=(f'hero_myvehicle_{model}/id6_main_{model.lower()}_hero.png' if model in ('G01','G30','F52')
+                    else f'hero_myvehicle_{model}/id6hero_{model.lower()}.png')
+            art=o.get(suffix,'bmwm/id6l/' if model in ('F90','F97','F98') else BMW)
             folder=ui/'id6/vehicles';folder.mkdir(exist_ok=True)
-            stage.save(folder/f'bg-{model}.png',optimize=True)
+            # High-quality JPEG, no chroma subsampling; immutable OEM PNG remains in audit cache.
+            # Composite against the identical card texture so opaque JPEG has no fake black box.
+            picture=card_surface().crop((12,174,CW-12,CH-11))
+            picture.alpha_composite(contained(art,(CW-24,CH-185)))
+            picture.convert('RGB').save(folder/f'card-{model}.jpg',quality=98,subsampling=0,optimize=True)
             art.save(folder/f'{model}.png',optimize=True)
             r=next(r for r in o.used.values() if r['path'].endswith(suffix))
             vehicles.append(dict(model=model,path=r['path'],sha256=r['sha256']))
@@ -81,7 +89,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
     # New controls are looked up by ID, never inserted in generated native global arrays.
     for path in ui.glob('main*.ftu'):
         doc=ftu.decode(path);scale=doc.data['position']['width']/1920
-        p=dict(left=45,top=TOP,width=PITCH*3,height=CH)
+        p=dict(left=LEFT,top=TOP,width=PITCH*3,height=CH)
         for n in walk(doc.data):
             if n.get('id')==30001:
                 n['items']=[n['items'][i] for i in INDICES];n['cols']=3
@@ -97,14 +105,16 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
                     b['position']=dict(left=round(((PITCH-CW)//2+i%3*PITCH)*scale),top=0,width=round(CW*scale),height=round(CH*scale))
                     b['picTab']={'pic2':'/id6/r19/home-focus.png'}
             elif n.get('caption')=='hoverWindow':n['position']={k:round(v*scale) for k,v in p.items()}
-            elif n.get('caption')=='HomeBgWindow':n['backgroundPic']='';n['backgroundColor']=-1
-        underlay=dict(id=800040,caption='ID6VehicleBackground',position=doc.data['position'].copy(),
-                      visible=True,touchable=False,backgroundColor=-1,backgroundPic='/id6/vehicles/bg-F20.png')
-        doc.data={'window__800040':underlay,**doc.data}
+            elif n.get('caption')=='HomeBgWindow':n['backgroundPic']='/id6/background.png';n['backgroundColor']=-1
+        # Draw a real picture control AFTER the slide/window, not behind an opaque window.
+        doc.data['textview__800040']=dict(id=800040,caption='ID6VehicleImage',
+                      position=dict(left=round((LEFT+(PITCH-CW)//2+12)*scale),top=round((TOP+174)*scale),
+                                    width=round((CW-24)*scale),height=round((CH-185)*scale)),
+                      visible=True,touchable=False,backgroundColor=-1,backgroundPic='/id6/vehicles/card-F20.jpg')
         # Blank window must stay last, above every touchable navigation control.
         blank_key=next(k for k,n in doc.data.items() if isinstance(n,dict) and n.get('id')==800016)
         blank=doc.data.pop(blank_key)
-        for wid,direction,x in [(800050,'left',8),(800051,'right',1864)]:
+        for wid,direction,x in [(800050,'left',180),(800051,'right',1692)]:
             doc.data[f'button__{wid}']=dict(id=wid,caption='ID6Page'+direction.title(),
                 position=dict(left=round(x*scale),top=round((TOP+(CH-96)//2)*scale),width=round(48*scale),height=round(96*scale)),
                 visible=False,touchable=True,backgroundColor=-1,
@@ -127,6 +137,18 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         doc=ftu.decode(path);scale=doc.data['position']['width']/1920
         for n in walk(doc.data):
             cap=n.get('caption','');wid=n.get('id',0)
+            if wid in (94002,94009):
+                import copy
+                n['position']['height']=round(460*scale)
+                template=copy.deepcopy(n['radiobuttons'][0]);n['radiobuttons']=[]
+                for i,model in enumerate(MODELS):
+                    child=copy.deepcopy(template);child['id']=(22100 if wid==94002 else 22200)+i
+                    child['caption']='Vehicle'+model;child['text']=model;child['fontSize']=round(20*scale)
+                    child['position']=dict(left=round((70+i%5*340)*scale),top=round((10+i//5*75)*scale),width=round(320*scale),height=round(70*scale))
+                    child['picTab']={'pic0':f'id6/r19/model-{model}.png','pic2':f'id6/r19/model-{model}-selected.png'}
+                    child['iconPosition']=dict(left=0,top=0,width=round(320*scale),height=round(70*scale))
+                    child['textPosition']=dict(left=round(210*scale),top=round(25*scale),width=round(100*scale),height=round(30*scale))
+                    n['radiobuttons'].append(child)
             if cap=='headWindow':
                 im=surface((1920,100));label(im,'차량 그림 선택',192,27,32,900);im.save(ui/'id6/r19/vehicle-title.png')
                 n['backgroundPic']='id6/r19/vehicle-title.png'
@@ -142,7 +164,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         path.write_bytes(ftu.encode(doc))
     for model in MODELS:
         for selected in (False,True):
-            im=row((420,200),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(396,155)),(12,0))
+            im=row((320,80),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,78)),(5,0))
             im.save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.png',optimize=True)
     (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
@@ -160,11 +182,12 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             coverage.append(dict(layout=path.name,panel=panel,file=name))
     # Remove obsolete third-page preview if inherited; fresh output never has it.
     from html import escape
-    html='<!doctype html><meta charset="utf-8"><title>ID6 r19</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r19 / 3+3</h1><p>실제 FTU/PNG 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
+    html='<!doctype html><meta charset="utf-8"><title>ID6 r20</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r20 / 3+3</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
     for p in sorted(out.glob('*.png')):html+=f'<section><h2>{escape(p.name)}</h2><img src="{escape(p.name)}"></section>'
     (out/'gallery.html').write_text(html,encoding='utf8')
-    manifest=dict(revision='r19-UI-DRAFT' if preview_only else 'r19-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
-                  resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,horizon_screen_y=410,card_top=TOP,card_horizon_y=410-TOP,card_horizon_line=False,card_size=[CW,CH],
+    manifest=dict(revision='r20-UI-DRAFT' if preview_only else 'r20-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+                  resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,card_top=TOP,card_horizon_line=False,card_size=[CW,CH],
+                  background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 98, chroma subsampling 0; source PNG audit retained',
                   tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()})
     if preview_only:manifest['release_blockers']=['Current native helper not Linux compiled', 'UI draft is not a flashable release']
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')

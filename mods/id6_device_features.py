@@ -28,6 +28,15 @@ def patch(data,pristine,screen,dispatch):
         b.L(kind);b.I('push {r0-r4, lr}');b.I('mov r0, r1' if category!='vehicle_radio' else 'mov r0, r2')
         if category!='vehicle_radio':b.I('bl #@getid')
         b.I('mov r4, r0')
+        if category in ('vehicle','vehicle_radio'):
+            from mods.id6_vehicle_catalog import MODELS
+            for offset in (22100,22200):
+                b.I(f'movw r0, #{offset}');b.I('sub r0, r4, r0')
+                b.I(f'cmp r0, #{len(MODELS)}');b.I(f'blo #@{kind}_model')
+            b.I(f'b #@{kind}_legacy')
+            b.L(kind+'_model');b.I('add r0, r0, #100');b.I('ldr r1, [sp]')
+            b.I('bl #@dispatch');b.I('str r0, [sp]');b.I('pop {r0-r4, pc}')
+            b.L(kind+'_legacy')
         ids=({800020:20,800021:1,800022:2} if category=='settings' else
              {800050:30,800051:31} if category=='main' else {22005+i:100+i for i in range(6)})
         if category=='vehicle_radio':ids.update({22040+i:100+i for i in range(6)})

@@ -12,5 +12,13 @@ def omissions(tree):
         relative=p.relative_to(ui).as_posix()
         if relative not in layouts and p.name.encode() not in binaries:
             removed.append(p.relative_to(tree).as_posix())
-    # Dynamic /id6/vehicles/bg-MODEL.png and gauges intentionally NOT considered.
+    # r20 uses card-MODEL pictures; full Hero duplicates are source/selector cache only.
+    # Guard on compiled marker so historical r19 dynamic backgrounds stay protected.
+    if b'ID6-R20-VEHICLES-1' in binaries:
+        from mods.id6_vehicle_catalog import MODELS
+        for model in MODELS:
+            for name in (model+'.png','bg-'+model+'.png'):
+                p=ui/'id6/vehicles'/name
+                if p.is_file() and p.relative_to(ui).as_posix() not in layouts:
+                    removed.append(p.relative_to(tree).as_posix())
     return set(removed)

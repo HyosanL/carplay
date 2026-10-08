@@ -11,7 +11,7 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
     n=next(n for n in old.walk(doc) if n.get('id')==menu_id)
     bg=next(n for n in old.walk(doc) if n.get('caption')=='HomeBgWindow')['backgroundPic']
     if not bg:
-        bg=next(n for n in old.walk(doc) if n.get('id')==800040)['backgroundPic']
+        bg='id6/background.png'
     stage=Image.open(ui/bg.lstrip('/')).convert('RGBA')
     d=ImageDraw.Draw(stage); p=n['position']; iw=n['iconSize']['width']
     if menu_id==30001:
@@ -30,6 +30,11 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
         if i==0 and focus=='idrive':
             overlay=ui/('id6/r19/home-focus.png' if menu_id==30001 and (ui/'id6/r19/home-focus.png').exists() else 'HomePage/home_right_biao.png')
             stage.alpha_composite(Image.open(overlay).convert('RGBA'),(x,y))
+    if menu_id==30001 and page==0:
+        control=next((c for c in old.walk(doc) if c.get('id')==800040),None)
+        if control and control.get('caption')=='ID6VehicleImage':
+            a=control['position'];pic=Image.open(ui/control['backgroundPic'].lstrip('/')).convert('RGBA')
+            stage.alpha_composite(pic.resize((a['width'],a['height'])),(a['left'],a['top']))
     return stage.convert('RGB')
 
 
