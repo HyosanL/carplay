@@ -13,7 +13,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R22-INTERNAL-VEHICLE-1";
+const char id6_native_capabilities[]="ID6-R23-RUNTIME-COLOR-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -25,6 +25,9 @@ static int (*p_open)(const char *,int,...),(*p_close)(int);
 static ssize_t (*p_read)(int,void *,size_t),(*p_write)(int,const void *,size_t);
 static int (*p_mkdir)(const char *,mode_t),(*p_rename)(const char *,const char *);
 static int (*p_sync)(int);
+static void *(*p_malloc)(size_t);
+static void (*p_free)(void *);
+static int (*p_raise)(int);
 static int (*p_create)(pthread_t *,const pthread_attr_t *,void *(*)(void *),void *);
 static int (*p_detach)(pthread_t),(*p_sleep)(useconds_t);
 static time_t (*p_time)(time_t *);
@@ -40,6 +43,7 @@ static void *(*ui_instance)(void);
 static void (*open_activity)(void *,const char *,void *);
 static int vehicle=-1,background_key=-1;
 static int chooser_ready;
+static int paint=-1,paint_cache=-1;
 static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F13","F15","F16",
     "F21","F22","F23","F31","F32","F33","F34","F36","F39","F40","F44","F45","F46","F52","F90","F97","F98"};
 #define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
@@ -57,6 +61,8 @@ __attribute__((visibility("hidden")))
 void *memcpy(void *dest,const void *src,size_t count) {
     unsigned char *d=dest;const unsigned char *s=src;while(count--)*d++=*s++;return dest;
 }
+/* libgcc's ARM division trap needs libc raise; resolve it without DT_NEEDED. */
+__attribute__((visibility("hidden"))) int raise(int signal){return p_raise?p_raise(signal):-1;}
 
 static size_t length(const char *s) {size_t n=0;while(s[n])n++;return n;}
 static int equal(const char *a,const char *b) {while(*a&&*a==*b){a++;b++;}return *a==*b;}
@@ -74,6 +80,8 @@ static int init(resolver r) {
     LOAD(p_mkdir,"mkdir");LOAD(p_rename,"rename");LOAD(p_time,"time");
     LOAD(p_create,"pthread_create");LOAD(p_detach,"pthread_detach");LOAD(p_sleep,"usleep");
     p_sync=(void *)r(0,"fsync");
+    p_malloc=(void *)r(0,"malloc");p_free=(void *)r(0,"free");
+    p_raise=(void *)r(0,"raise");
     brightness_instance=(void *)r(0,"_ZN16BrightnessHelper11getInstanceEv");
     get_brightness=(void *)r(0,"_ZNK16BrightnessHelper13getBrightnessEv");
     set_brightness=(void *)r(0,"_ZN16BrightnessHelper13setBrightnessEi");
@@ -97,6 +105,7 @@ static int write_file(const char *path,const void *data,size_t size) {
     while(n<size){ssize_t x=p_write(fd,(const char *)data+n,size-n);if(x<=0)break;n+=(size_t)x;}
     int ok=n==size;if(p_sync&&p_sync(fd)!=0)ok=0;if(p_close(fd)!=0)ok=0;return ok;
 }
+#include "native_color.h"
 static void note(const char *message) {status=message;write_file("/tmp/id6-native.status",message,length(message));}
 static int copy_file(const char *src,const char *dst,size_t maximum) {
     /* Only fixed /tmp/proc sources. Destinations reject symlinks. */
@@ -205,6 +214,51 @@ static void load_vehicle(void) {
     if(fd>=0){char value[4]={0};ssize_t n=p_read(fd,value,3);p_close(fd);
         for(unsigned i=0;i<MODEL_COUNT;i++)if(n==3&&equal(value,models[i]))vehicle=(int)i;}
 }
+static void load_paint(void){
+    if(paint>=0)return;paint=0;
+    int fd=p_open("/data/id6-color.txt",O_RDONLY|O_NOFOLLOW);
+    if(fd>=0){char digit=0;ssize_t n=p_read(fd,&digit,1);p_close(fd);
+        if(n==1&&digit>='0'&&digit<='9')paint=digit-'0';}
+}
+static void paint_controls(void *activity){
+    load_paint();
+    if(!activity||!find_control)return;
+    for(int i=0;i<10;i++){
+        void *button=find_control(activity,800060+i);
+        if(!button)continue;if(visible)visible(button,vehicle==0);
+        if(set_picture){char path[64]="id6/r23/color-0";path[14]=(char)('0'+i);
+            append(path,sizeof(path),path,i==paint?"-selected.png":".png");set_picture(button,path);}
+    }
+    if(set_text){void *title=find_control(activity,800073);
+        if(title)set_text(title,vehicle==0?"F20 색상 합성 · 실제 도장색과 다른 근사 표현":"색상 합성은 F20만 지원 · 이 차종은 원본 색상 유지");}
+}
+static int select_paint(unsigned index,void *activity){
+    if(index>9||vehicle!=0||!chooser_ready)return 0;
+    char digit=(char)('0'+index);
+    int ok=write_file("/data/id6-color.new",&digit,1)&&!p_rename("/data/id6-color.new","/data/id6-color.txt");
+    if(ok&&p_sync){int fd=p_open("/data",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);ok=fd>=0&&p_sync(fd)==0;if(fd>=0)p_close(fd);}
+    if(ok){paint=(int)index;paint_cache=-1;paint_controls(activity);}
+    if(find_control&&set_text){void *label=find_control(activity,800030);
+        if(label)set_text(label,ok?"색상 저장 완료 — 다음 앱 시작 시 합성됩니다.":"색상 저장 실패 — 기존 선택을 유지합니다.");}
+    return ok;
+}
+static int color_pair(void){
+    load_paint();if(paint==0||vehicle!=0)return 0;
+    if(paint_cache==paint)return 1;
+    typedef struct{const char *file;void *base;const char *symbol;void *address;} owner_info;
+    int (*owner)(const void *,owner_info *)=(void *)resolve(0,"dladdr");owner_info info;
+    if(!owner||!owner((void *)njInit,&info)||!info.file)return 0;
+    const char *file=info.file;size_t size=length(file),slash=0;
+    if(size>140)return 0;for(size_t i=0;i<size;i++)if(file[i]=='/')slash=i+1;
+    if(!slash)return 0;
+    char source[200];for(size_t i=0;i<slash;i++)source[i]=file[i];source[slash]=0;
+    append(source,sizeof(source),source,"../ui/id6/vehicles/tile-F20-n.jpg");
+    if(!color_render(source,"/tmp/id6-color-n.new",(unsigned)paint))return 0;
+    source[length(source)-5]='s';
+    if(!color_render(source,"/tmp/id6-color-s.new",(unsigned)paint))return 0;
+    if(p_rename("/tmp/id6-color-n.new","/tmp/id6-color-n.png")||p_rename("/tmp/id6-color-s.new","/tmp/id6-color-s.png"))return 0;
+    paint_cache=paint;return 1;
+}
 static int select_vehicle(unsigned index,void *activity) {
     if(index>=MODEL_COUNT)return 0;
     /* Stock activity initialization checks the former wallpaper preference.
@@ -229,6 +283,7 @@ static int select_vehicle(unsigned index,void *activity) {
     }
     if(find_control&&set_text){void *label=find_control(activity,800030);
         if(label)set_text(label,"저장 완료 — 다음 앱 시작 시 차량 아이콘이 적용됩니다.");}
+    paint_controls(activity);
     return 1;
 }
 static int refresh_vehicle(void *activity) {
@@ -249,6 +304,7 @@ static const char *vehicle_layout(const char *original) {
     size_t stem=extension?n-4:n;
     for(size_t i=0;i<stem;i++)layout[i]=original[i];layout[stem]=0;
     append(layout,sizeof(layout),layout,"-");append(layout,sizeof(layout),layout,models[vehicle]);
+    if(color_pair())append(layout,sizeof(layout),layout,"-color");
     if(extension)append(layout,sizeof(layout),layout,".ftu");
     return layout;
 }
@@ -269,7 +325,15 @@ int id6_native(unsigned action,void *activity,resolver r) {
         if(find_control&&set_checked){void *group=find_control(activity,94002);
             if(group)set_checked(group,22100+vehicle);
             group=find_control(activity,94009);if(group)set_checked(group,22200+vehicle);}
-        chooser_ready=1;return 1;}
+        if(visible){void *models=find_control(activity,110021),*colors=find_control(activity,800072);
+            if(models)visible(models,1);if(colors)visible(colors,0);}
+        chooser_ready=1;paint_controls(activity);return 1;}
+    if(action==18||action==19){
+        if(!find_control||!visible)return 0;
+        void *models=find_control(activity,110021),*colors=find_control(activity,800072);
+        if(!models||!colors)return 0;
+        visible(models,action==18);visible(colors,action==19);paint_controls(activity);return 1;}
+    if(action>=160&&action<170)return select_paint(action-160,activity);
     if(action>=100&&action<100+MODEL_COUNT)return select_vehicle(action-100,activity);
     if(action==10||action==12){if(action==12)background_key=-1;return refresh_vehicle(activity);}
     if(action==30||action==31){

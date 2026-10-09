@@ -71,6 +71,10 @@ int main(int argc,char **argv) {
     f=test_fopen("/data/id6-vehicle.txt","r");assert(f);assert(fgetc(f)=='F');fclose(f);
     mapped(p,"/mnt/extsd");assert(rmdir(p)==0);vehicle=-1;
     assert(!strcmp(vehicle_layout("main_1920_720_1.ftu"),"main_1920_720_1-F98.ftu"));
+    assert(!id6_native(161,(void *)2,lookup)); /* Non-F20 keeps original. */
+    assert(id6_native(100,(void *)2,lookup));assert(id6_native(161,(void *)2,lookup));
+    paint=-1;load_paint();assert(paint==1);
+    assert(id6_native(160,(void *)2,lookup));paint=-1;load_paint();assert(paint==0);
     page=1;assert(id6_native(10,(void *)2,lookup)==1);
     page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);
     slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(picture[0]==0);
