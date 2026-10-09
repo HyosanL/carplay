@@ -7,6 +7,7 @@
 
 static const char *root;
 static int level=63,shown,page,slide_shown=1;
+static int model_panel_shown,color_panel_shown;
 static char picture[128],message[256];
 static void mapped(char *out,const char *path) {snprintf(out,2048,"%s%s",root,path);}
 static FILE *test_fopen(const char *path,const char *mode) {char p[2048];mapped(p,path);return fopen(p,mode);}
@@ -17,10 +18,15 @@ static void *instance(void) {return (void *)1;}
 static int brightness(void *unused) {(void)unused;return level;}
 static void setlevel(void *unused,int n) {(void)unused;level=n;}
 static void *control(void *a,int id) {
+    if(id==110021||id==800072)return (void *)(intptr_t)id;
     if(id==800050||id==800051)return (void *)(intptr_t)id;
     return (id==800016||id==30001||id==800040||id==800030||id==800031)?a:0;
 }
-static void show(void *control,int n) {if((intptr_t)control<800050)shown=n;}
+static void show(void *control,int n) {
+    if((intptr_t)control==110021)model_panel_shown=n;
+    else if((intptr_t)control==800072)color_panel_shown=n;
+    else if((intptr_t)control<800050)shown=n;
+}
 static int is_shown(void *unused){(void)unused;return slide_shown;}
 static int get_page(void *unused){(void)unused;return page;}
 static void next_page(void *unused,int animate){(void)unused;assert(animate==1);page++;}
@@ -71,7 +77,13 @@ int main(int argc,char **argv) {
     f=test_fopen("/data/id6-vehicle.txt","r");assert(f);assert(fgetc(f)=='F');fclose(f);
     mapped(p,"/mnt/extsd");assert(rmdir(p)==0);vehicle=-1;
     assert(!strcmp(vehicle_layout("main_1920_720_1.ftu"),"main_1920_720_1-F98.ftu"));
-    assert(!id6_native(161,(void *)2,lookup)); /* Non-F20 keeps original. */
+    assert(id6_native(13,(void *)2,lookup));assert(model_panel_shown&&color_panel_shown);
+    for(unsigned m=0;m<MODEL_COUNT;m++){
+        assert(id6_native(100+m,(void *)2,lookup));
+        for(unsigned c=0;c<10;c++){
+            assert(id6_native(160+c,(void *)2,lookup));paint=-1;load_paint();assert(paint==(int)c);
+        }
+    }
     assert(id6_native(100,(void *)2,lookup));assert(id6_native(161,(void *)2,lookup));
     paint=-1;load_paint();assert(paint==1);
     assert(id6_native(160,(void *)2,lookup));paint=-1;load_paint();assert(paint==0);

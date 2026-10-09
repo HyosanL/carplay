@@ -1,5 +1,5 @@
-/* Runtime-only F20 paint synthesis. Not an OEM configurable paint renderer.
- * Original JPEG pixels outside reviewed body polygons are left unchanged.
+/* Runtime-only model-specific paint synthesis. Not an OEM configurable paint renderer.
+ * Original decoded JPEG pixels outside reviewed body masks are left unchanged.
  * Two fixed lossless PNGs in /tmp; no palette-sized image bank or persistent image cache.
  */
 #define NJ_USE_LIBC 0
@@ -9,41 +9,28 @@ __attribute__((visibility("hidden"))) void njFreeMem(void *p){p_free(p);}
 __attribute__((visibility("hidden"))) void njFillMem(void *p,unsigned char b,int size){memset(p,b,(size_t)size);}
 __attribute__((visibility("hidden"))) void njCopyMem(void *p,const void *s,int size){memcpy(p,s,(size_t)size);}
 #include "vendor/nanojpeg.c"
-typedef struct {int x,y;} paint_point;
 static const unsigned char paints[10][3]={
     {125,125,125},{235,235,230},{225,221,210},{48,51,56},{32,33,35},
     {157,165,171},{85,88,92},{34,93,151},{145,30,35},{36,67,110}};
-static const paint_point hood[]={{49,134},{75,121},{126,111},{267,103},{267,117},{246,131},{224,143},{207,145},{176,155},{71,149}};
-static const paint_point roof[]={{132,65},{158,55},{226,54},{278,61},{295,65},{280,67},{225,62},{163,63},{138,70}};
-static const paint_point bumper[]={{43,158},{90,167},{181,163},{230,148},{230,179},{217,186},{189,198},{112,200},{58,190},{43,176}};
-static const paint_point side[]={{277,61},{300,66},{319,75},{330,88},{334,98},{344,110},{352,127},{350,154},{344,141},{335,137},{325,144},{322,164},{315,176},{272,199},{272,170},{263,152},{250,151},{243,162},{236,183},{229,195},{231,163},{237,144},{258,135},{269,112},{272,83}};
-static const paint_point pillar[]={{263,67},{279,65},{278,114},{270,134},{254,139},{262,113}};
-static const paint_point mirror[]={{96,91},{108,90},{119,97},{107,102},{98,99}};
-static const paint_point windshield[]={{149,68},{245,65},{267,76},{265,104},{142,112},{126,105}};
-static const paint_point sideglass[]={{278,76},{291,71},{312,84},{320,106},{294,113},{278,108}};
-static const paint_point rearglass[]={{314,82},{329,90},{333,104},{322,108}};
-static const paint_point lamp1[]={{49,138},{66,142},{70,156},{47,151}};
-static const paint_point lamp2[]={{183,148},{210,142},{235,141},{232,153},{212,163},{183,162}};
-static const paint_point grille[]={{80,153},{171,151},{171,172},{80,172}};
-static const paint_point lower[]={{93,194},{163,193},{165,203},{97,204}};
-static const paint_point fog1[]={{45,181},{70,181},{75,194},{44,191}};
-static const paint_point fog2[]={{177,181},{223,171},{226,185},{178,194}};
-static int inside(const paint_point *p,unsigned n,int x,int y){
-    int in=0;for(unsigned i=0,j=n-1;i<n;j=i++){
-        if((p[i].y>y)!=(p[j].y>y)){
-            int crossing=p[i].x+(p[j].x-p[i].x)*(y-p[i].y)/(p[j].y-p[i].y);
-            if(x<crossing)in=!in;
-        }
-    }return in;
+static unsigned char paint_bits[11482];
+static int mask_ready;
+static int load_paint_mask(const char *source){
+    mask_ready=0;size_t n=length(source),slash=0;
+    for(size_t i=0;i<n;i++)if(source[i]=='/')slash=i+1;
+    if(!slash||slash>160||n-slash!=14||!prefix(source+slash,"tile-"))return 0;
+    char path[200];for(size_t i=0;i<slash;i++)path[i]=source[i];path[slash]=0;
+    char model[4]={source[slash+5],source[slash+6],source[slash+7],0};
+    append(path,sizeof(path),path,"paint-");append(path,sizeof(path),path,model);append(path,sizeof(path),path,".mask");
+    FILE *f=f_open(path,"rb");if(!f)return 0;
+    unsigned char head[8],extra;const unsigned char expected[8]={'I','D','6','M',122,1,243,0};
+    int ok=f_read(head,1,8,f)==8;
+    for(int i=0;i<8&&ok;i++)if(head[i]!=expected[i])ok=0;
+    if(ok)ok=f_read(paint_bits,1,sizeof(paint_bits),f)==sizeof(paint_bits)&&f_read(&extra,1,1,f)==0;
+    f_close(f);mask_ready=ok;return ok;
 }
-#define IN(poly) inside(poly,sizeof(poly)/sizeof(poly[0]),x,y)
 static int paint_mask(int x,int y){
-    if(!(IN(hood)||IN(roof)||IN(bumper)||IN(side)||IN(pillar)||IN(mirror)))return 0;
-    if(IN(windshield)||IN(sideglass)||IN(rearglass)||IN(lamp1)||IN(lamp2)||IN(grille)||IN(lower)||IN(fog1)||IN(fog2))return 0;
-    if((x-248)*(x-248)*1600+(y-190)*(y-190)*400<640000)return 0;
-    if((x-339)*(x-339)*961+(y-163)*(y-163)*144<138384)return 0;
-    if((x-124)*(x-124)+(y-145)*(y-145)<25)return 0;
-    return 1;
+    if(!mask_ready||x<0||y<0||x>=378||y>=243)return 0;
+    unsigned p=(unsigned)(y*378+x);return (paint_bits[p/8]>>(p%8))&1;
 }
 static void paint_pixel(unsigned char *rgb,unsigned color){
     int light=(77*rgb[0]+150*rgb[1]+29*rgb[2])>>8;
@@ -60,7 +47,7 @@ static unsigned color_crc(const unsigned char *p,unsigned n){
     unsigned c=0xffffffff;while(n--){c^=*p++;for(int i=0;i<8;i++)c=(c>>1)^(0xedb88320u&(0u-(c&1)));}return ~c;
 }
 static int color_render(const char *source,const char *output,unsigned color){
-    if(color>9||!p_malloc||!p_free)return 0;
+    if(color>9||!p_malloc||!p_free||(color&&!load_paint_mask(source)))return 0;
     FILE *f=f_open(source,"rb");if(!f)return 0;
     if(f_seek(f,0,SEEK_END)){f_close(f);return 0;}long size=f_tell(f);
     if(size<16||size>131072||f_seek(f,0,SEEK_SET)){f_close(f);return 0;}

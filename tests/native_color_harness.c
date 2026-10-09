@@ -1,10 +1,12 @@
 /* The preview generator runs precisely the on-device C decoder/paint/PNG code. */
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <string.h>
 #include "../mods/native_id6.c"
 int main(int argc,char **argv){
-    if(argc==3&&argv[1][0]=='m'){
-        FILE *f=fopen(argv[2],"wb");if(!f)return 1;fputs("P5\n495 570\n255\n",f);
+    if(argc==4&&!strcmp(argv[1],"mask")){
+        if(!init(dlsym)||!load_paint_mask(argv[2]))return 1;
+        FILE *f=fopen(argv[3],"wb");if(!f)return 1;fputs("P5\n495 570\n255\n",f);
         for(int y=0;y<570;y++)for(int x=0;x<495;x++)fputc(paint_mask(x-58,y-245)?255:0,f);
         return fclose(f)!=0;
     }

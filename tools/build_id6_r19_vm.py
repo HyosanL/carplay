@@ -28,7 +28,7 @@ LIMIT=20689468
 
 def build(host,port,user,password):
     os.chdir(ROOT)
-    run='id6-r23-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
+    run='id6-r24-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
     # Host keys stay outside the repository. Pin a first-use localhost VM key.
@@ -63,7 +63,7 @@ def build(host,port,user,password):
         helper=local/'libid6native.so';s.get(remote+'/libid6native.so',str(helper))
         tree=local/'candidate-tree';out=local/'previews'
         prepare(ROOT/'build/id6-r18-three-tree',tree,out,ROOT/'build/nbt-id6-original-inspection',helper)
-        subprocess.run([sys.executable,'-m','pytest','tests/test_id6_r19.py','tests/test_native_id6_patch.py','tests/test_id6_r21_layout.py','-q'],check=True)
+        subprocess.run([sys.executable,'-m','pytest','tests/test_id6_r19.py','tests/test_native_id6_patch.py','tests/test_id6_r21_layout.py','tests/test_vehicle_paint_masks.py','-q'],check=True)
         pack=local/'pack-tree'
         # Cached source copies are not referenced by FTU; retain them in the
         # candidate/source audit, but omit these duplicates from the IMG.
@@ -87,23 +87,27 @@ def build(host,port,user,password):
             for p in sorted(pack.rglob('*')):tar.add(p,arcname=p.relative_to(pack).as_posix(),recursive=False)
         s.put(str(archive),remote+'/tree.tar')
         execute('mkdir '+shlex.quote(remote+'/source-tree')+' && tar --no-same-owner -xf '+shlex.quote(remote+'/tree.tar')+' -C '+shlex.quote(remote+'/source-tree'))
-        execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_color_harness.c -ldl -o color-preview && mkdir native-colors && ./color-preview mask native-colors/mask.pgm && for c in 0 1 2 3 4 5 6 7 8 9; do for state in n s; do ./color-preview source-tree/ui/id6/vehicles/tile-F20-$state.jpg native-colors/color-$c-$state.png $c || exit 1; done; done')
+        from mods.id6_vehicle_catalog import MODELS
+        execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_color_harness.c -ldl -o color-preview && mkdir native-colors && for model in '+' '.join(MODELS)+'; do ./color-preview mask source-tree/ui/id6/vehicles/tile-$model-n.jpg native-colors/$model-mask.pgm || exit 1; colors="0 1 7 8"; if [ "$model" = F20 ]; then colors="0 1 2 3 4 5 6 7 8 9"; fi; for c in $colors; do for state in n s; do ./color-preview source-tree/ui/id6/vehicles/tile-$model-$state.jpg native-colors/$model-color-$c-$state.png $c || exit 1; done; done; done')
         colors=local/'native-colors';colors.mkdir()
-        for filename in ['mask.pgm',*[f'color-{i}-{state}.png' for i in range(10) for state in ('n','s')]]:s.get(remote+'/native-colors/'+filename,str(colors/filename))
+        for model in MODELS:
+            filenames=[f'{model}-mask.pgm',*[f'{model}-color-{i}-{state}.png' for i in (range(10) if model=='F20' else (0,1,7,8)) for state in ('n','s')]]
+            for filename in filenames:s.get(remote+'/native-colors/'+filename,str(colors/filename))
+            print('Native paint images downloaded: '+model,flush=True)
         from tools.preview_runtime_color import finish
         manifest['native_runtime_color_pixel_checks']=finish(local)
         manifest['color_palette_baked_images_in_img']=False
-        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r23.sqfs'),sudo=True)
-        sqfs=local/'UI-ID6-r23.sqfs';s.get(remote+'/UI-ID6-r23.sqfs',str(sqfs));s.close()
-        img=local/'UI-ID6-r23.img';manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
+        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r24.sqfs'),sudo=True)
+        sqfs=local/'UI-ID6-r24.sqfs';s.get(remote+'/UI-ID6-r24.sqfs',str(sqfs));s.close()
+        img=local/'UI-ID6-r24.img';manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
         manifest.update(linux_kernel_mount_and_full_tree_diff=True,max_wrapped_bytes=LIMIT,
                         img_sha256=hashlib.sha256(img.read_bytes()).hexdigest(),img_bytes=img.stat().st_size)
         saved=local/'manifest.json';saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
         extracted=local/'final-extracted';unpack(img,extracted);verify(extracted,saved)
-        (local/'UI-ID6-r23.img.sha256').write_text(manifest['img_sha256']+'  UI-ID6-r23.img\n',encoding='ascii')
+        (local/'UI-ID6-r24.img.sha256').write_text(manifest['img_sha256']+'  UI-ID6-r24.img\n',encoding='ascii')
         manifest['final_extraction_all_hashes_verified']=True
         saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
-        print('ID6_R23_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
+        print('ID6_R24_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
         return local
     finally:
         client.close();(local/'ubuntu-build.log').write_text('\n'.join(log),encoding='utf8')

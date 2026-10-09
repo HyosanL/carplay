@@ -28,17 +28,17 @@ def card_surface():
 def button(wid,caption,text,x,y,w=290,h=50):
     return dict(id=wid,caption=caption,position=dict(left=x,top=y,width=w,height=h),
                 text=text,fontSize=24,alignment=37,visible=True,touchable=True,
-                backgroundColor=-1,picTab={'pic0':'id6/r19/button.png','pic1':'id6/r19/button-selected.png'})
+                backgroundColor=-1,colorTab={'color0':16777215},picTab={'pic0':'id6/r19/button.png','pic1':'id6/r19/button-selected.png'})
 
 
 def prepare(source,dest,out,originals,helper,*,preview_only=False):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
-    if not preview_only and b'ID6-R23-RUNTIME-COLOR-1' not in helper.read_bytes():
+    if not preview_only and b'ID6-R24-MODEL-COLOR-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
     shutil.copytree(source,dest);ui=dest/'ui';(ui/'id6/r19').mkdir(parents=True,exist_ok=True)
     resources=apply(dest,originals,Path('assets/id6-r17-generated'),card_width=420)
     row((290,50)).save(ui/'id6/r19/button.png');row((290,50),True).save(ui/'id6/r19/button-selected.png')
-    o=Originals(originals);vehicles=[]
+    o=Originals(originals);vehicles=[];paint_masks=[]
     try:
         global _card_texture
         base=o.get('widgetasset/background/bitmaps/6617f57d6ac0b3a4wi_texture2d1_bitmap.png').resize((1920,720),Image.Resampling.LANCZOS)
@@ -84,6 +84,10 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
                 picture.alpha_composite(contained(art,(CW-24,CH-185)),(12,174))
                 picture.convert('RGB').save(folder/f'tile-{model}-{state}.jpg',quality=94,subsampling=0,optimize=False,restart_marker_rows=1)
             art.save(folder/f'{model}.png',optimize=True)
+            from mods.vehicle_paint_masks import make_mask,encode_mask
+            mask,points=make_mask(model,art)
+            (folder/f'paint-{model}.mask').write_bytes(encode_mask(mask))
+            paint_masks.append(dict(model=model,protected_points=points,body_pixels=sum(bool(v) for v in mask.getdata())))
             r=next(r for r in o.used.values() if r['path'].endswith(suffix))
             vehicles.append(dict(model=model,path=r['path'],sha256=r['sha256']))
     finally:o.close()
@@ -128,7 +132,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         variant=ftu.decode(ui/f'{path.stem}-F20.ftu')
         slide=next(n for n in walk(variant.data) if n.get('id')==30001)
         slide['items'][0]['picTab']={'pic0':'/tmp/id6-color-n.png','pic1':'/tmp/id6-color-s.png'}
-        (ui/f'{path.stem}-F20-color.ftu').write_bytes(ftu.encode(variant))
+        (ui/f'{path.stem}-color.ftu').write_bytes(ftu.encode(variant))
     for path in ui.glob('settings*.ftu'):
         doc=ftu.decode(path);scale=doc.data['position']['width']/1920
         parent=next(n for n in walk(doc.data) if n.get('caption')=='CameraWnd')
@@ -144,7 +148,8 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         template=next(n for n in parent.values() if isinstance(n,dict) and n.get('caption')=='otaButton')
         additions={}
         for wid,cap,text,x,w in [(800020,'ID6VehicleChoose','차량 아이콘 선택',40,276),
-                               (800021,'ID6LogStart','진단 로그 시작',342,276),(800022,'ID6LogExport','로그 종료 / 내보내기',644,578)]:
+                               (800023,'ID6ColorChoose','차량 색상 선택',342,276),
+                               (800021,'ID6LogStart','진단 로그 시작',644,276),(800022,'ID6LogExport','로그 종료 / 내보내기',946,276)]:
             b=copy.deepcopy(template);b.update(id=wid,caption=cap,text=text,visible=True,touchable=True)
             b['position']=dict(left=round(x*scale),top=round(410*scale),width=round(w*scale),height=round(65*scale))
             additions[f'button__{wid}']=b
@@ -154,7 +159,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         parent.update(additions)
         parent['textview__800031']=dict(id=800031,caption='ID6LogStatus',
             position=dict(left=round(40*scale),top=round(485*scale),width=round(1182*scale),height=round(30*scale)),
-            text='로그: 최대 10분 / 4MiB · USB 최신본 갱신',fontSize=round(19*scale),backgroundColor=-1)
+            text='로그: 최대 10분 / 4MiB · USB 최신본 갱신',fontSize=round(19*scale),backgroundColor=-1,colorTab={'color0':16777215})
         path.write_bytes(ftu.encode(doc))
     for path in ui.glob('bg*.ftu'):
         doc=ftu.decode(path);scale=doc.data['position']['width']/1920
@@ -162,16 +167,17 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             cap=n.get('caption','');wid=n.get('id',0)
             if wid in (94002,94009):
                 import copy
-                n['position']['height']=round(460*scale)
+                n['position']['height']=round(330*scale)
                 template=copy.deepcopy(n['radiobuttons'][0]);n['radiobuttons']=[]
                 for i,model in enumerate(MODELS):
                     child=copy.deepcopy(template);child['id']=(22100 if wid==94002 else 22200)+i
                     child['caption']='Vehicle'+model;child['text']=model;child['fontSize']=round(20*scale)
-                    child['position']=dict(left=round((70+i%5*340)*scale),top=round((10+i//5*75)*scale),width=round(320*scale),height=round(70*scale))
+                    child['position']=dict(left=round((70+i%5*340)*scale),top=round((i//5*55)*scale),width=round(320*scale),height=round(50*scale))
                     child['picTab']={'pic0':f'id6/r19/model-{model}.jpg','pic2':f'id6/r19/model-{model}-selected.jpg'}
-                    child['iconPosition']=dict(left=0,top=0,width=round(320*scale),height=round(70*scale))
-                    child['textPosition']=dict(left=round(210*scale),top=round(25*scale),width=round(100*scale),height=round(30*scale))
+                    child['iconPosition']=dict(left=0,top=0,width=round(320*scale),height=round(50*scale))
+                    child['textPosition']=dict(left=round(210*scale),top=round(10*scale),width=round(100*scale),height=round(30*scale))
                     n['radiobuttons'].append(child)
+            if cap=='BgWindow':n['position'].update(top=round(125*scale),height=round(330*scale))
             if cap=='headWindow':
                 im=surface((1920,100));label(im,'차량 그림 선택',192,27,32,900);im.save(ui/'id6/r19/vehicle-title.png')
                 n['backgroundPic']='id6/r19/vehicle-title.png'
@@ -183,38 +189,35 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
                 n['iconPosition']=dict(left=0,top=0,width=n['position']['width'],height=n['position']['height'])
                 n['textPosition']=dict(left=0,top=round(160*scale),width=n['position']['width'],height=round(36*scale))
             if cap=='customWindow':n['visible']=False;n['touchable']=False
-        doc.data['textview__800030']=dict(id=800030,caption='ID6VehicleSaveStatus',position=dict(left=round(250*scale),top=round(650*scale),width=round(1450*scale),height=round(50*scale)),text='선택은 저장되며 다음 앱 시작 시 적용됩니다.',fontSize=round(24*scale),backgroundColor=-1)
+        container=next(n for n in walk(doc.data) if n.get('caption')=='BBgWindow')
+        container['textview__800030']=dict(id=800030,caption='ID6VehicleSaveStatus',position=dict(left=round(250*scale),top=round(650*scale),width=round(1450*scale),height=round(50*scale)),text='선택은 저장되며 다음 앱 시작 시 적용됩니다.',fontSize=round(24*scale),backgroundColor=-1,colorTab={'color0':16777215})
         from mods.id6_color_palette import PALETTE
-        for wid,caption,text,x in ((800058,'ID6ModelTab','차종 선택',60),(800059,'ID6ColorTab','색상 선택 · F20 시험 합성',510)):
-            control=button(wid,caption,text,x,110,w=420,h=50)
-            control['position']={k:round(v*scale) for k,v in control['position'].items()}
-            doc.data[f'button__{wid}']=control
-        panel=dict(id=800072,caption='ID6ColorWindow',visible=False,touchable=True,
-                   position=dict(left=round(60*scale),top=round(178*scale),width=round(1802*scale),height=round(462*scale)),backgroundColor=-1)
-        panel['textview__800073']=dict(id=800073,caption='ID6ColorSupport',text='F20 색상 합성 · 실제 도장색과 다른 근사 표현',fontSize=round(24*scale),backgroundColor=-1,
-            position=dict(left=round(70*scale),top=0,width=round(1650*scale),height=round(50*scale)))
+        panel=dict(id=800072,caption='ID6ColorWindow',visible=True,touchable=True,
+                   position=dict(left=round(60*scale),top=round(475*scale),width=round(1802*scale),height=round(160*scale)),backgroundColor=-1)
+        panel['textview__800073']=dict(id=800073,caption='ID6ColorSupport',text='차량 색상 · 실제 도장색과 다른 근사 표현',fontSize=round(21*scale),backgroundColor=-1,colorTab={'color0':16777215},
+            position=dict(left=round(70*scale),top=0,width=round(1650*scale),height=round(28*scale)))
         for i,(name,code,rgb) in enumerate(PALETTE):
-            control=button(800060+i,f'ID6Paint{i}',name+' · '+code,70+i%5*340,90+i//5*160,w=320,h=110)
-            control['fontSize']=round(23*scale)
+            control=button(800060+i,f'ID6Paint{i}',name+' · '+code,70+i%5*340,35+i//5*65,w=320,h=56)
+            control['fontSize']=round(21*scale)
             control['position']={k:round(v*scale) for k,v in control['position'].items()}
-            control['picTab']={'pic0':f'id6/r23/color-{i}.png','pic1':f'id6/r23/color-{i}-selected.png'}
+            control['picTab']={'pic0':f'id6/r24/color-{i}.png','pic1':f'id6/r24/color-{i}-selected.png'}
             panel[f'button__{800060+i}']=control
-        doc.data['window__800072']=panel
+        container['window__800072']=panel
         path.write_bytes(ftu.encode(doc))
-    (ui/'id6/r23').mkdir(exist_ok=True)
+    (ui/'id6/r24').mkdir(exist_ok=True)
     from mods.id6_color_palette import PALETTE,SOURCE
     for i,(name,code,rgb) in enumerate(PALETTE):
         for selected in (False,True):
-            image=row((320,110),selected);draw=ImageDraw.Draw(image);draw.rectangle((0,0,9,109),fill=rgb)
-            image.save(ui/f'id6/r23/color-{i}{"-selected" if selected else ""}.png',optimize=True)
+            image=row((320,56),selected);draw=ImageDraw.Draw(image);draw.rectangle((0,0,9,55),fill=rgb)
+            image.save(ui/f'id6/r24/color-{i}{"-selected" if selected else ""}.png',optimize=True)
     for model in MODELS:
         for selected in (False,True):
-            im=row((320,80),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,78)),(5,0))
+            im=row((320,50),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,48)),(5,0))
             im.convert('RGB').save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.jpg',quality=94,subsampling=0,optimize=True)
     (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
-    native(dest,'bg','ID6ColorWindow',language='ko_KR',font_fn=ko_font,overrides={'BgWindow':{'visible':False}}).save(out/'vehicle-color-palette.png')
+    native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-color-palette.png')
     coverage=[]
     for path in sorted(ui.glob('*.ftu')):
         if '_' in path.stem or path.stem=='main' or path.stem.endswith('-color'):continue
@@ -228,11 +231,11 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             coverage.append(dict(layout=path.name,panel=panel,file=name))
     # Remove obsolete third-page preview if inherited; fresh output never has it.
     from html import escape
-    html='<!doctype html><meta charset="utf-8"><title>ID6 r23</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r23 / F20 runtime colour</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
+    html='<!doctype html><meta charset="utf-8"><title>ID6 r24</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r24 / 28-model runtime colour</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
     for p in sorted(out.glob('*.png')):html+=f'<section><h2>{escape(p.name)}</h2><img src="{escape(p.name)}"></section>'
     (out/'gallery.html').write_text(html,encoding='utf8')
-    manifest=dict(revision='r23-UI-DRAFT' if preview_only else 'r23-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
-                  runtime_color_supported_models=['F20'],runtime_color_palette=PALETTE,runtime_color_source=SOURCE,
+    manifest=dict(revision='r24-UI-DRAFT' if preview_only else 'r24-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+                  runtime_color_supported_models=list(MODELS),runtime_color_masks=paint_masks,runtime_color_palette=PALETTE,runtime_color_source=SOURCE,
                   resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,card_top=TOP,card_horizon_line=False,card_size=[CW,CH],
                   background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 94, chroma subsampling 0, restart rows 1; source PNG audit retained',
                   tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()})
