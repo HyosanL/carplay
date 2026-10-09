@@ -13,7 +13,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R24-MODEL-COLOR-1";
+const char id6_native_capabilities[]="ID6-R25-MODEL-COLOR-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -227,7 +227,7 @@ static void paint_controls(void *activity){
     for(int i=0;i<10;i++){
         void *button=find_control(activity,800060+i);
         if(!button)continue;if(visible)visible(button,1);
-        if(set_picture){char path[64]="id6/r24/color-0";path[14]=(char)('0'+i);
+        if(set_picture){char path[64]="id6/r25/color-0";path[14]=(char)('0'+i);
             append(path,sizeof(path),path,i==paint?"-selected.png":".png");set_picture(button,path);}
     }
     if(set_text){void *title=find_control(activity,800073);

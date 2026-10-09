@@ -33,7 +33,7 @@ def button(wid,caption,text,x,y,w=290,h=50):
 
 def prepare(source,dest,out,originals,helper,*,preview_only=False):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
-    if not preview_only and b'ID6-R24-MODEL-COLOR-1' not in helper.read_bytes():
+    if not preview_only and b'ID6-R25-MODEL-COLOR-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
     shutil.copytree(source,dest);ui=dest/'ui';(ui/'id6/r19').mkdir(parents=True,exist_ok=True)
     resources=apply(dest,originals,Path('assets/id6-r17-generated'),card_width=420)
@@ -148,8 +148,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         template=next(n for n in parent.values() if isinstance(n,dict) and n.get('caption')=='otaButton')
         additions={}
         for wid,cap,text,x,w in [(800020,'ID6VehicleChoose','차량 아이콘 선택',40,276),
-                               (800023,'ID6ColorChoose','차량 색상 선택',342,276),
-                               (800021,'ID6LogStart','진단 로그 시작',644,276),(800022,'ID6LogExport','로그 종료 / 내보내기',946,276)]:
+                               (800021,'ID6LogStart','진단 로그 시작',342,276),(800022,'ID6LogExport','로그 종료 / 내보내기',644,578)]:
             b=copy.deepcopy(template);b.update(id=wid,caption=cap,text=text,visible=True,touchable=True)
             b['position']=dict(left=round(x*scale),top=round(410*scale),width=round(w*scale),height=round(65*scale))
             additions[f'button__{wid}']=b
@@ -200,16 +199,16 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             control=button(800060+i,f'ID6Paint{i}',name+' · '+code,70+i%5*340,35+i//5*65,w=320,h=56)
             control['fontSize']=round(21*scale)
             control['position']={k:round(v*scale) for k,v in control['position'].items()}
-            control['picTab']={'pic0':f'id6/r24/color-{i}.png','pic1':f'id6/r24/color-{i}-selected.png'}
+            control['picTab']={'pic0':f'id6/r25/color-{i}.png','pic1':f'id6/r25/color-{i}-selected.png'}
             panel[f'button__{800060+i}']=control
         container['window__800072']=panel
         path.write_bytes(ftu.encode(doc))
-    (ui/'id6/r24').mkdir(exist_ok=True)
+    (ui/'id6/r25').mkdir(exist_ok=True)
     from mods.id6_color_palette import PALETTE,SOURCE
     for i,(name,code,rgb) in enumerate(PALETTE):
         for selected in (False,True):
             image=row((320,56),selected);draw=ImageDraw.Draw(image);draw.rectangle((0,0,9,55),fill=rgb)
-            image.save(ui/f'id6/r24/color-{i}{"-selected" if selected else ""}.png',optimize=True)
+            image.save(ui/f'id6/r25/color-{i}{"-selected" if selected else ""}.png',optimize=True)
     for model in MODELS:
         for selected in (False,True):
             im=row((320,50),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,48)),(5,0))
@@ -231,10 +230,10 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             coverage.append(dict(layout=path.name,panel=panel,file=name))
     # Remove obsolete third-page preview if inherited; fresh output never has it.
     from html import escape
-    html='<!doctype html><meta charset="utf-8"><title>ID6 r24</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r24 / 28-model runtime colour</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
+    html='<!doctype html><meta charset="utf-8"><title>ID6 r25</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r25 / 28-model runtime colour</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
     for p in sorted(out.glob('*.png')):html+=f'<section><h2>{escape(p.name)}</h2><img src="{escape(p.name)}"></section>'
     (out/'gallery.html').write_text(html,encoding='utf8')
-    manifest=dict(revision='r24-UI-DRAFT' if preview_only else 'r24-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+    manifest=dict(revision='r25-UI-DRAFT' if preview_only else 'r25-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
                   runtime_color_supported_models=list(MODELS),runtime_color_masks=paint_masks,runtime_color_palette=PALETTE,runtime_color_source=SOURCE,
                   resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,card_top=TOP,card_horizon_line=False,card_size=[CW,CH],
                   background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 94, chroma subsampling 0, restart rows 1; source PNG audit retained',

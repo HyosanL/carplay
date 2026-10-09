@@ -51,7 +51,7 @@ def test_six_menu_rotation_wraps_without_hidden_items(binary,direction,item,page
     assert [x[0] for x in c.calls if x[0] in ('prev','next')]==([] if page==target//3 else ['next' if target//3>page else 'prev'])
     if item>=6:assert c.read_u32(anc.G+anc.menu_field_off)==target
 
-@pytest.mark.parametrize('wid,action',[(800020,20),(800023,21),(800021,1),(800022,2)])
+@pytest.mark.parametrize('wid,action',[(800020,20),(800021,1),(800022,2)])
 def test_settings_registered_virtual_callback(binary,wid,action):
     data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
     c.stub(e.plt_stub('_ZNK6ZKBase5getIDEv'),'id',ret=wid)

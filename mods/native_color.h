@@ -32,13 +32,31 @@ static int paint_mask(int x,int y){
     if(!mask_ready||x<0||y<0||x>=378||y>=243)return 0;
     unsigned p=(unsigned)(y*378+x);return (paint_bits[p/8]>>(p%8))&1;
 }
+/* A bitmap has no physical normals/material data. These monotone transfer
+ * curves approximate diffuse paint and neutral clearcoat, not calibrated paint.
+ * White needs a broad bright midtone, rather than silver's deep metallic shade.
+ * Keep dark seams dark and original texture through every curve segment. */
+static int paint_curve(int light,const unsigned char *values){
+    static const unsigned char knots[8]={0,18,35,60,100,160,230,255};
+    for(int i=1;i<8;i++)if(light<=knots[i])
+        return values[i-1]+(light-knots[i-1])*(values[i]-values[i-1])/(knots[i]-knots[i-1]);
+    return values[7];
+}
 static void paint_pixel(unsigned char *rgb,unsigned color){
     int light=(77*rgb[0]+150*rgb[1]+29*rgb[2])>>8;
-    int highlight=light>140?(light-140)/2:0;
+    static const unsigned char white[8]={0,24,100,175,215,238,251,255};
+    static const unsigned char pearl[8]={0,22,92,166,209,235,250,255};
+    static const unsigned char diffuse[8]={0,12,30,65,112,174,235,255};
+    int base=paint_curve(light,color==1?white:color==2?pearl:diffuse);
+    /* Metallic clearcoat is achromatic; solid Jet Black has less sparkle. */
+    int gloss=light>100?(light-100)*(color==4?48:80)/155:0;
+    if(color==1||color==2)gloss=0;
     for(int c=0;c<3;c++){
-        int v=light*paints[color][c]/128+highlight;
-        if(v>220)v=220+(v-220)/3;
-        if(v>255)v=255;rgb[c]=(unsigned char)v;
+        int v=base*paints[color][c]/((color==1||color==2)?235:128);
+        v+=gloss;
+        if(color>2&&v>220)v=220+(v-220)/4;
+        if(v>255)v=255;
+        rgb[c]=(unsigned char)v;
     }
 }
 static void le32(unsigned char *p,unsigned v){for(unsigned i=0;i<4;i++)p[i]=(unsigned char)(v>>(8*i));}
