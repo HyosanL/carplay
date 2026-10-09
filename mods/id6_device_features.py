@@ -66,7 +66,15 @@ def patch(data,pristine,screen,dispatch):
         b.I('mov r1, r4');b.I('mov r0, #13');b.I('bl #@dispatch');b.I('pop {r4, pc}')
         b.L(label+'_original');b.I(f'{ins.mnemonic} {ins.op_str}');b.I(f'b #@{label}_body')
         ext[label+'_body']=at+4;edits.append((at,label))
-    # Poll model/background on UI thread; skip native timer handler for our timer.
+    # Preserve stock layout/resolution selection, replace only the returned FTU filename.
+    getter=old.sym('_ZNK12mainActivity10getAppNameEv');assert e.u32(getter)==old.u32(getter)
+    ins=next(cs.disasm(old.data[getter:getter+4],getter));assert ins.mnemonic=='push'
+    b.L('layout');b.I('push {r4, lr}');b.I('bl #@layout_original');b.I('mov r4, r0')
+    b.I('mov r1, r0');b.I('mov r0, #40');b.I('bl #@dispatch')
+    b.I('cmp r0, #0');b.I('moveq r0, r4');b.I('pop {r4, pc}')
+    b.L('layout_original');b.I(f'{ins.mnemonic} {ins.op_str}');b.I('b #@layout_body')
+    ext['layout_body']=getter+4;edits.append((getter,'layout'))
+    # Poll arrows on UI thread; vehicle picture is part of the slide itself.
     timer=old.sym('_ZN12mainActivity7onTimerEi');assert e.u32(timer)==b_word(14,timer,screen.timer_va)
     b.L('timer');b.I('cmp r1, #0x5600');b.I('beq #@refresh');b.I('b #@oldtimer')
     b.L('refresh');b.I('push {r4, lr}');b.I('mov r1, r0');b.I('mov r0, #10')

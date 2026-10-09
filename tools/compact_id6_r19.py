@@ -14,11 +14,15 @@ def omissions(tree):
             removed.append(p.relative_to(tree).as_posix())
     # r20 uses card-MODEL pictures; full Hero duplicates are source/selector cache only.
     # Guard on compiled marker so historical r19 dynamic backgrounds stay protected.
-    if b'ID6-R20-VEHICLES-1' in binaries:
+    if b'ID6-R20-VEHICLES-1' in binaries or b'ID6-R21-CARD-LAYOUT-1' in binaries:
         from mods.id6_vehicle_catalog import MODELS
         for model in MODELS:
             for name in (model+'.png','bg-'+model+'.png'):
                 p=ui/'id6/vehicles'/name
                 if p.is_file() and p.relative_to(ui).as_posix() not in layouts:
                     removed.append(p.relative_to(tree).as_posix())
+    if b'ID6-R21-CARD-LAYOUT-1' in binaries:
+        for p in (ui/'id6/r19').glob('*.png'):
+            if p.name.startswith(('model-','home-home_icon_carinfo_')) and p.relative_to(ui).as_posix() not in layouts and p.name.encode() not in binaries:
+                removed.append(p.relative_to(tree).as_posix())
     return set(removed)

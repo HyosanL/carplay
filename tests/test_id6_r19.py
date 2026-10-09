@@ -60,10 +60,24 @@ def test_extended_oem_model_radio_dispatch(binary,offset,index):
     assert c.call(e.sym('_ZN10bgActivity16onCheckedChangedEP12ZKRadioGroupi'),r0=THIS,r1=0x60002000,r2=offset+index)==1
     assert c.calls[-1][:3]==('native',100+index,THIS)
 
-def test_home_is_eighty_percent_with_unchanged_gap():
+def test_home_is_ninety_by_ninetyfive_percent_with_unchanged_gap():
     from tools.prepare_id6_r19 import CW,CH,PITCH,TOP
-    assert (CW*3+(PITCH-CW)*2)==round((550*3+60*2)*.8)
-    assert CH==600*.8 and PITCH-CW==60 and TOP==(720-CH)//2
+    assert CW==550*.9
+    assert CH==600*.95 and PITCH-CW==60 and TOP==(720-CH)//2
+
+@pytest.mark.parametrize('replacement',(0,0x60008000))
+def test_main_layout_getter_preserves_original_and_fails_safe(binary,replacement):
+    data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
+    def target(at):
+        segment=next(p for p in e.phdrs() if p[0]==1 and p[2]<=at<p[2]+p[4])
+        value=int.from_bytes(data[segment[1]+at-segment[2]:segment[1]+at-segment[2]+4],'little')&0xffffff
+        if value&0x800000:value-=1<<24
+        return at+8+value*4
+    getter=e.sym('_ZNK12mainActivity10getAppNameEv');wrapper=target(getter)
+    c.stub(target(wrapper+4),'stock_layout',ret=0x60007000)
+    c.stub(labels['dispatch'],'native',ret=replacement)
+    assert c.call(getter,r0=THIS)==(replacement or 0x60007000)
+    assert c.calls[-1][:3]==('native',40,0x60007000)
 
 def test_ui_refresh_timer_has_ui_activity_and_repeats(binary):
     data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
@@ -168,7 +182,7 @@ def test_original_arrows_are_lossless_and_blank_overlay_stays_on_top():
 
 def test_full_home_card_surface_has_glow_without_hard_background_line():
     from tools.prepare_id6_r19 import card_surface,CW,CH,TOP
-    im=card_surface();assert (CW,CH,TOP)==(432,480,120)
+    im=card_surface();assert (CW,CH,TOP)==(495,570,75)
     assert TOP == 720-TOP-CH
     assert im.getpixel((250,410-TOP))[:3]!=(69,83,87)
     assert im.getpixel((250,410-TOP-1))==im.getpixel((250,410-TOP))

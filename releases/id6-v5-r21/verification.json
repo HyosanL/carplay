@@ -1,0 +1,23 @@
+{
+  "version": "id6-v5-r21",
+  "build_directory": "build/id6-r21-20261009-091858-9ed424",
+  "image": "UI-ID6-r21.img",
+  "img_bytes": 20533820,
+  "max_img_bytes": 20689468,
+  "remaining_bytes": 155648,
+  "img_sha256": "f07a65dea0ac9490b6784667294f4806396d2696bede0585cb147d4c2af89c49",
+  "linux_readonly_kernel_mount_full_tree_diff": true,
+  "final_img_extraction_full_sha256_verified_files": 2145,
+  "native_c_harness": "NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK",
+  "pytest_related_passed": 167,
+  "card_size": [495, 570],
+  "card_gap": 60,
+  "card_top": 75,
+  "vehicle_count": 28,
+  "vehicle_delivery_encoding": "JPEG quality 94, subsampling 0; original PNG preserved outside IMG",
+  "vehicle_motion": "whole native slide item, no independent overlay",
+  "vehicle_selection_applies": "next app start",
+  "settings_controls_parent": "CameraWnd in SystemWnd, same page as OTA/factory reset",
+  "device_verified": false,
+  "ambient_light_switch_fixed": false
+}

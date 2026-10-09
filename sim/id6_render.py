@@ -56,7 +56,7 @@ def native(tree,layout,panel=None,*,list_fixtures=None,language='en_US',font_fn=
             stage.alpha_composite(Image.open(f).convert('RGBA').resize((w,h)),(x,y))
     def node(n,ox=0,oy=0,root=False):
         caption=n.get('caption','')
-        if panel and root and caption not in (panel,'headWindow','Menu1Window','BtMenuWindow') and not caption.endswith(('BgWindow','BackButton')):
+        if panel and root and caption not in (panel,'headWindow','Menu1Window','BtMenuWindow') and not caption.endswith(('BgWindow','BackButton')) and not caption.startswith('ID6'):
             return
         if n.get('visible') is False and caption!=panel: return
         p=n.get('position',{}); x=ox+p.get('left',0); y=oy+p.get('top',0)

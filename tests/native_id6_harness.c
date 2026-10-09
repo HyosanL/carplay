@@ -53,7 +53,8 @@ int main(int argc,char **argv) {
     fputs("/dev/sda1 /mnt/usb1 vfat rw 0 0\n/dev/sdb1 /media/USB\\040space vfat rw 0 0\n",f);fclose(f);
     f=test_fopen("/proc/uptime","w");fputs("42.0\n",f);fclose(f);
     f=test_fopen("/proc/version","w");fputs("test kernel\n",f);fclose(f);
-    assert(id6_native(12,(void *)2,lookup)==1);assert(!strcmp(picture,"/id6/vehicles/card-F20.jpg"));
+    assert(id6_native(12,(void *)2,lookup)==1);
+    assert(!strcmp(vehicle_layout("main.ftu"),"main-F20.ftu"));
     assert(!id6_native(30,(void *)2,lookup));
     assert(id6_native(31,(void *)2,lookup));assert(page==1);
     assert(!id6_native(31,(void *)2,lookup));
@@ -62,12 +63,13 @@ int main(int argc,char **argv) {
     assert(id6_native(13,(void *)2,lookup)==1);
     for(unsigned i=0;i<MODEL_COUNT;i++){
         assert(id6_native(100+i,(void *)2,lookup)==1);vehicle=-1;
-        assert(id6_native(12,(void *)2,lookup)==1);assert(vehicle==(int)i);
+        assert(vehicle_layout("main_1280_480.ftu"));assert(vehicle==(int)i);
     }
-    assert(!strcmp(picture,"/id6/vehicles/card-F98.jpg"));
-    page=1;assert(id6_native(10,(void *)2,lookup)==1);assert(shown==0);
-    page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);assert(shown==0);
-    slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(shown==1);
+    assert(!strcmp(vehicle_layout("main.ftu"),"main-F98.ftu"));
+    assert(!strcmp(vehicle_layout("main_1280_480.ftu"),"main_1280_480-F98.ftu"));
+    page=1;assert(id6_native(10,(void *)2,lookup)==1);
+    page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);
+    slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(picture[0]==0);
     assert(id6_native(100+MODEL_COUNT,(void *)2,lookup)==0);
     assert(id6_native(4,(void *)2,lookup)==1);assert(level==1&&shown==1);
     assert(id6_native(4,(void *)2,lookup)==1);assert(saved_brightness==63);

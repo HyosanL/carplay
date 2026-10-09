@@ -13,7 +13,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R20-VEHICLES-1";
+const char id6_native_capabilities[]="ID6-R21-CARD-LAYOUT-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -218,22 +218,29 @@ static int select_vehicle(unsigned index,void *activity) {
     }
     vehicle=(int)index;background_key=-1;
     if(find_control&&set_text){void *label=find_control(activity,800030);
-        if(label)set_text(label,"차량 그림 저장 완료 — 홈으로 돌아가면 적용됩니다.");}
+        if(label)set_text(label,"저장 완료 — 다음 앱 시작 시 차량 아이콘이 적용됩니다.");}
     return 1;
 }
 static int refresh_vehicle(void *activity) {
-    if(!activity||!find_control||!set_picture||!is_visible||!current_page)return 0;
-    load_vehicle();void *slide=find_control(activity,30001),*bg=find_control(activity,800040);
-    if(!slide||!bg)return 0;
-    int home=is_visible(slide),page=current_page(slide),show=home&&page==0;
+    if(!activity||!find_control||!is_visible||!current_page)return 0;
+    void *slide=find_control(activity,30001);
+    if(!slide)return 0;
+    int home=is_visible(slide),page=current_page(slide);
     if(visible){void *left=find_control(activity,800050),*right=find_control(activity,800051);
         if(left)visible(left,home&&page==1);if(right)visible(right,home&&page==0);}
-    if(visible)visible(bg,show);
-    if(!show)return 1;
-    int key=vehicle;if(key==background_key)return 1;
-    char name[80];append(name,sizeof(name),"/id6/vehicles/card-",models[vehicle]);
-    append(name,sizeof(name),name,".jpg");
-    set_picture(bg,name);background_key=key;return 1;
+    return 1;
+}
+static const char *vehicle_layout(const char *original) {
+    static char layout[128];
+    if(!original||!prefix(original,"main"))return original;
+    size_t n=length(original);if(n<4||n>110)return original;
+    load_vehicle();
+    int extension=n>4&&equal(original+n-4,".ftu");
+    size_t stem=extension?n-4:n;
+    for(size_t i=0;i<stem;i++)layout[i]=original[i];layout[stem]=0;
+    append(layout,sizeof(layout),layout,"-");append(layout,sizeof(layout),layout,models[vehicle]);
+    if(extension)append(layout,sizeof(layout),layout,".ftu");
+    return layout;
 }
 /* action 1/2 factory codes; 3 RX gate; 4/5 screen blank/wake.
  * Invoked on the native UI thread for screen actions only.
@@ -241,6 +248,7 @@ static int refresh_vehicle(void *activity) {
 __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
+    if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
     if(action==1||action==2){int ok=diagnostics((int)action);
         if(activity&&find_control&&set_text){void *label=find_control(activity,800031);
             if(label)set_text(label,ok?(action==1?"진단 수집 시작 / 최대 10분·4MiB":"수집 종료 / USB 내보내기 요청됨"):"진단 시작 실패 / 저장 상태를 확인하세요.");}

@@ -9,7 +9,13 @@ out=$(realpath -m -- "$2")
 scratch=$(mktemp -d /tmp/canbus-diag.XXXXXX)
 echo "Build workspace retained for inspection: $scratch"
 cp -a -- "$src" "$scratch/tree"
-mksquashfs "$scratch/tree" "$scratch/out.sqfs" -comp xz -b 131072 -Xdict-size 128K -all-root -noappend -no-progress
+# Keep normal/selected vehicle pictures adjacent in fragment compression blocks.
+sort_args=()
+if [ -d "$scratch/tree/ui/id6/vehicles" ]; then
+    find "$scratch/tree/ui/id6/vehicles" -name 'tile-*.jpg' -printf '%p 100\n' | sort > "$scratch/vehicle.sort"
+    if [ -s "$scratch/vehicle.sort" ]; then sort_args=(-sort "$scratch/vehicle.sort"); fi
+fi
+mksquashfs "$scratch/tree" "$scratch/out.sqfs" -comp xz -b 131072 -Xdict-size 128K -all-root -noappend -no-progress "${sort_args[@]}"
 mkdir "$scratch/mounted"
 sudo -n mount -t squashfs -o loop,ro "$scratch/out.sqfs" "$scratch/mounted"
 trap 'sudo -n umount "$scratch/mounted"' EXIT
