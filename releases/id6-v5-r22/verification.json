@@ -1,0 +1,23 @@
+{
+  "version": "id6-v5-r22",
+  "build_directory": "build/id6-r22-20261009-093920-7f4719",
+  "image": "UI-ID6-r22.img",
+  "img_bytes": 20533820,
+  "max_img_bytes": 20689468,
+  "remaining_bytes": 155648,
+  "img_sha256": "81a69423760e860b14c9b6bf2d85b16fb894b20cbf5209fd819f6721eea39c49",
+  "linux_readonly_kernel_mount_full_tree_diff": true,
+  "final_img_extraction_full_sha256_verified_files": 2145,
+  "native_c_harness": "NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK; internal vehicle persistence verified without external mount",
+  "pytest_related_passed": 195,
+  "home_activity_variant_count": 15,
+  "vehicle_storage": "/data/id6-vehicle.txt",
+  "vehicle_storage_sync": "file fsync + rename + directory fsync",
+  "vehicle_count": 28,
+  "vehicle_selection_applies": "next app start; reselect model after r22 installation",
+  "vehicle_color_choice": false,
+  "vehicle_color_policy": "original default colors; F20 grey",
+  "logging_development": "stopped at user request; existing implementation retained, device failure unresolved",
+  "device_verified": false,
+  "ambient_light_switch_fixed": false
+}

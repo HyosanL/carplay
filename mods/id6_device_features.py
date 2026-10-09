@@ -74,6 +74,21 @@ def patch(data,pristine,screen,dispatch):
     b.I('cmp r0, #0');b.I('moveq r0, r4');b.I('pop {r4, pc}')
     b.L('layout_original');b.I(f'{ins.mnemonic} {ins.op_str}');b.I('b #@layout_body')
     ext['layout_body']=getter+4;edits.append((getter,'layout'))
+    # Registered resolution-specific activities have their own virtual getter.
+    # They do not call mainActivity::getAppName, so patch every verified leaf too.
+    for number,(symbol,at,size) in enumerate(old._dynsym):
+        if not symbol.startswith('_ZNK') or 'main_' not in symbol or not symbol.endswith('Activity10getAppNameEv'):continue
+        code=list(cs.disasm(old.data[at:at+12],at))
+        assert size==16 and [(i.mnemonic,i.op_str) for i in code]==[
+            ('ldr','r0, [pc, #4]'),('add','r0, pc, r0'),('bx','lr')],symbol
+        assert e.u32(at)==old.u32(at)
+        name=at+12+old.u32(at+12)
+        assert old.data[name:name+5]==b'main_',symbol
+        label=f'layout_variant{number}';ext[label+'_name']=name
+        b.L(label);b.I('push {r4, lr}');b.G(4,label+'_name')
+        b.I('mov r1, r4');b.I('mov r0, #40');b.I('bl #@dispatch')
+        b.I('cmp r0, #0');b.I('moveq r0, r4');b.I('pop {r4, pc}')
+        edits.append((at,label))
     # Poll arrows on UI thread; vehicle picture is part of the slide itself.
     timer=old.sym('_ZN12mainActivity7onTimerEi');assert e.u32(timer)==b_word(14,timer,screen.timer_va)
     b.L('timer');b.I('cmp r1, #0x5600');b.I('beq #@refresh');b.I('b #@oldtimer')

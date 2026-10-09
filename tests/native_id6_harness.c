@@ -47,7 +47,7 @@ static void *lookup(void *h,const char *name) {
 }
 int main(int argc,char **argv) {
     assert(argc==2);root=argv[1];char p[2048];
-    const char *dirs[]={"/tmp","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space"};
+    const char *dirs[]={"/tmp","/data","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space"};
     for(unsigned i=0;i<sizeof(dirs)/sizeof(dirs[0]);i++){mapped(p,dirs[i]);assert(mkdir(p,0700)==0);}
     FILE *f=test_fopen("/proc/mounts","w");assert(f);
     fputs("/dev/sda1 /mnt/usb1 vfat rw 0 0\n/dev/sdb1 /media/USB\\040space vfat rw 0 0\n",f);fclose(f);
@@ -67,6 +67,10 @@ int main(int argc,char **argv) {
     }
     assert(!strcmp(vehicle_layout("main.ftu"),"main-F98.ftu"));
     assert(!strcmp(vehicle_layout("main_1280_480.ftu"),"main_1280_480-F98.ftu"));
+    /* Persistence must not depend on a USB/external-card mount. */
+    f=test_fopen("/data/id6-vehicle.txt","r");assert(f);assert(fgetc(f)=='F');fclose(f);
+    mapped(p,"/mnt/extsd");assert(rmdir(p)==0);vehicle=-1;
+    assert(!strcmp(vehicle_layout("main_1920_720_1.ftu"),"main_1920_720_1-F98.ftu"));
     page=1;assert(id6_native(10,(void *)2,lookup)==1);
     page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);
     slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(picture[0]==0);

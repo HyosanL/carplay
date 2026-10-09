@@ -13,7 +13,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R21-CARD-LAYOUT-1";
+const char id6_native_capabilities[]="ID6-R22-INTERNAL-VEHICLE-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -201,7 +201,7 @@ static int diagnostics(int action) {
 }
 static void load_vehicle(void) {
     if(vehicle>=0)return;vehicle=0;
-    int fd=p_open("/mnt/extsd/id6-vehicle.txt",O_RDONLY|O_NOFOLLOW);
+    int fd=p_open("/data/id6-vehicle.txt",O_RDONLY|O_NOFOLLOW);
     if(fd>=0){char value[4]={0};ssize_t n=p_read(fd,value,3);p_close(fd);
         for(unsigned i=0;i<MODEL_COUNT;i++)if(n==3&&equal(value,models[i]))vehicle=(int)i;}
 }
@@ -210,13 +210,23 @@ static int select_vehicle(unsigned index,void *activity) {
     /* Stock activity initialization checks the former wallpaper preference.
      * Do not turn that programmatic check into a saved vehicle choice. */
     if(!chooser_ready)return 1;
-    if(!write_file("/mnt/extsd/id6-vehicle.new",models[index],3)||
-       p_rename("/mnt/extsd/id6-vehicle.new","/mnt/extsd/id6-vehicle.txt")){
+    if(!write_file("/data/id6-vehicle.new",models[index],3)||
+       p_rename("/data/id6-vehicle.new","/data/id6-vehicle.txt")){
         if(find_control&&set_text){void *label=find_control(activity,800030);
             if(label)set_text(label,"저장 실패 — 차량 그림은 변경되지 않았습니다.");}
         return 0;
     }
     vehicle=(int)index;background_key=-1;
+    /* Flush rename metadata as well as file contents before reporting success. */
+    if(p_sync){int directory=p_open("/data",O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+        int durable=directory>=0&&p_sync(directory)==0;
+        if(directory>=0)p_close(directory);
+        if(!durable){
+            if(find_control&&set_text){void *label=find_control(activity,800030);
+                if(label)set_text(label,"저장 동기화 실패 — 재부팅 후 선택 유지 여부를 확인하세요.");}
+            return 0;
+        }
+    }
     if(find_control&&set_text){void *label=find_control(activity,800030);
         if(label)set_text(label,"저장 완료 — 다음 앱 시작 시 차량 아이콘이 적용됩니다.");}
     return 1;

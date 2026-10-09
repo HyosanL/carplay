@@ -12,6 +12,20 @@ from emu.arm_so import SoCore,BASE
 INDICES=(0,1,2,4,7,6)
 THIS=0x60001000
 
+@pytest.mark.parametrize('variant',(
+    '1024_600','1280_480','1280_480_1','1280_480_2','1600_600','1600_600_1',
+    '1600_600_1_small','1600_600_2','1920_720_1','1920_720_2','1920_720_3',
+    '2400_900','2400_900_1','2400_900_2','2400_900_3'))
+@pytest.mark.parametrize('replacement',(0,0x60008000))
+def test_every_registered_home_layout_uses_vehicle_selection(binary,variant,replacement):
+    data,old,screen,labels=binary;e=Elf(data);original=Elf(old);c=SoCore(data)
+    name=f'main_{variant}Activity'
+    symbol=f'_ZNK{len(name)}{name}10getAppNameEv'
+    at=original.sym(symbol);expected=at+12+original.u32(at+12)
+    c.stub(labels['dispatch'],'native',ret=replacement)
+    assert c.call(e.sym(symbol),r0=THIS)==(replacement or BASE+expected)
+    assert c.calls[-1][:3]==('native',40,BASE+expected)
+
 @pytest.fixture(scope='module')
 def binary():
     old=Path('build/base_ota/lib/libzkgui.so').read_bytes()

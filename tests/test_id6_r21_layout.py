@@ -5,7 +5,7 @@ from zkfw import ftu
 from mods.id6_theme import walk
 from mods.id6_vehicle_catalog import MODELS
 
-trees=list(Path('build').glob('id6-r21-*/candidate-tree'))
+trees=[*Path('build').glob('id6-r21-*/candidate-tree'),*Path('build').glob('id6-r22-*/candidate-tree')]
 pytestmark=pytest.mark.skipif(not trees,reason='Local OEM candidate unavailable')
 
 def test_vehicle_tiles_travel_with_native_slide_items():
