@@ -9,6 +9,10 @@ static const char *root;
 static int level=63,shown,page,slide_shown=1;
 static int model_panel_shown;
 static int reboot_requests,reboot_result;
+static long wall_shift,monotonic_shift;
+static int clock_failure;
+static time_t test_time(time_t *out){time_t value=time(0)+wall_shift;if(out)*out=value;return value;}
+static int test_clock(clockid_t id,struct timespec *out){assert(id==CLOCK_MONOTONIC);if(clock_failure)return -1;int result=clock_gettime(id,out);out->tv_sec+=monotonic_shift;return result;}
 static int test_system(const char *command){assert(!strcmp(command,"reboot"));reboot_requests++;return reboot_result;}
 static char picture[128],message[256];
 static void mapped(char *out,const char *path) {snprintf(out,2048,"%s%s",root,path);}
@@ -35,6 +39,8 @@ static void prev_page(void *unused,int animate){(void)unused;assert(animate==1);
 static void set_pic(void *unused,const char *p){(void)unused;snprintf(picture,sizeof(picture),"%s",p);}
 static void set_message(void *unused,const char *p){(void)unused;snprintf(message,sizeof(message),"%s",p);}
 static void *lookup(void *h,const char *name) {
+    if(!strcmp(name,"time"))return test_time;
+    if(!strcmp(name,"clock_gettime"))return test_clock;
     if(!strcmp(name,"fopen"))return test_fopen;
     if(!strcmp(name,"open"))return test_open;
     if(!strcmp(name,"mkdir"))return test_mkdir;
@@ -105,6 +111,9 @@ int main(int argc,char **argv) {
     assert(id6_native(24,tx,lookup)==1);
     uintptr_t rx[]={7,(uintptr_t)packet,3,0};
     assert(id6_native(25,rx,lookup)==1);
+    unsigned char wire_bytes[]={0xaa,0x55,0,5,0x4c,0x10,4,0,0x9b};
+    uintptr_t wire_args[]={0,(uintptr_t)wire_bytes,sizeof(wire_bytes),0};
+    assert(id6_native(29,wire_args,lookup));
     uintptr_t display[]={1,0,100,38,0,0};
     assert(id6_native(26,display,lookup)==1);
     unsigned char header[128]={4,0,0,0,0x55,0xaa,0x55,0xaa};header[8]=3;header[0x74]=0x14;
@@ -128,6 +137,7 @@ int main(int argc,char **argv) {
     assert(strstr(events,"channel=5 type=222 bytes=3"));
     assert(strstr(events,"offset=0 10 04 00"));
     assert(strstr(events,"channel=7"));
+    assert(strstr(events,"WIRE_BEGIN"));assert(strstr(events,"AA 55 00 05 4C 10 04 00 9B"));
     assert(strstr(events,"operation=1 arg0=100 arg1=38"));
     assert(strstr(events,"diagnostic stop/export requested"));
     assert(strstr(events,"size_match=1 sum_match=1"));
@@ -136,10 +146,19 @@ int main(int argc,char **argv) {
     f=test_fopen("/media/USB space/ID6-DIAG-NATIVE/STATUS.txt","r");assert(f);fclose(f);
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log","r");assert(f);
     char data[32];assert(fgets(data,sizeof(data),f));fclose(f);assert(!strcmp(data,"AA 55 RX\n"));
-    assert(id6_native(1,0,lookup)==1);usleep(100000);started=p_time(0)-601;
+    clock_failure=1;assert(!id6_native(1,0,lookup));assert(!capturing);clock_failure=0;
+    assert(id6_native(1,0,lookup)==1);usleep(100000);
+    wall_shift=-32400;assert(id6_native(3,0,lookup));
+    wall_shift=32400;assert(id6_native(3,0,lookup));
+    wall_shift=0;monotonic_shift=601;
     assert(!id6_native(3,0,lookup));
     for(int i=0;i<30&&worker_busy;i++)usleep(100000);
     assert(!worker_busy&&!capturing);
+    monotonic_shift=0;
+    assert(id6_native(1,0,lookup));usleep(100000);clock_failure=1;
+    assert(!id6_native(3,0,lookup));
+    for(int i=0;i<30&&worker_busy;i++)usleep(100000);
+    assert(!worker_busy&&!capturing);clock_failure=0;
     /* Snapshot writes never grow beyond 4 MiB, even for an oversized source. */
     f=test_fopen("/tmp/id6-rx.log","w");assert(f);
     char block[4096]={0};for(int i=0;i<1030;i++)assert(fwrite(block,1,sizeof(block),f)==sizeof(block));fclose(f);

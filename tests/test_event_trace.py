@@ -54,6 +54,20 @@ def test_tx_first_pc_literal_relocated_exactly():
     assert c.uc.reg_read(UC_ARM_REG_R12)==e.u32(entry+8+0xd4)
 
 
+def test_wire_entry_preserves_arguments_and_original_stack_push():
+    data,labels=candidate();e=Elf(data);c=SoCore(data);seen=[]
+    def trace(action,ptr,*unused):
+        seen.append((action,struct.unpack('<IIII',c.uc.mem_read(ptr,16))))
+        return 0
+    c.stub(0x500000,'trace',fn=trace)
+    entry=e.sym('_ZN11UartContext4sendEPKhj');c.exit_at(entry+4,'original')
+    before=STACK_BASE+STACK_SIZE-0x100
+    c.call(labels['wire_entry'],r0=101,r1=102,r2=9,r3=104)
+    assert seen==[(29,(101,102,9,104))]
+    assert c.passthrough[1:]==(101,102)
+    assert c.uc.reg_read(UC_ARM_REG_SP)==before-16
+
+
 def test_display_wrapper_preserves_arguments():
     data,labels=candidate();e=Elf(data);c=SoCore(data);seen=[]
     def trace(action,ptr,*unused):
@@ -68,7 +82,7 @@ def test_display_wrapper_preserves_arguments():
 
 
 @pytest.mark.parametrize('flags',[0x60000000,0x80000000])
-@pytest.mark.parametrize('site',[0x1189e4,0x1189f8,0x267f8c,0x267fa0,0x267fb8,0x267fd0,0x2680bc,0x2680d8,0x268174,0x268230,0x268254,0x268364,0x269c0c,0x269cb0,0x269cc8,0x2754c4,0x2754d8,0x275068,0x27507c,0x2756dc,0x2756f0])
+@pytest.mark.parametrize('site',[0x1189e4,0x1189f8,0x267f8c,0x267fa0,0x267fb8,0x267fd0,0x2680bc,0x2680d8,0x268174,0x268230,0x268254,0x268364,0x269c0c,0x269cb0,0x269cc8,0x2754c4,0x2754d8,0x275068,0x27507c,0x2756dc,0x2756f0,0x26b51c,0x26b654,0x26b660])
 def test_branch_probe_preserves_flags_registers_and_vfp(site,flags):
     data,labels=candidate();e=Elf(data);c=SoCore(data);word=Elf(Path('build/base_ota/lib/libzkgui.so').read_bytes()).u32(site)
     c.uc.reg_write(UC_ARM_REG_FPEXC,1<<30)

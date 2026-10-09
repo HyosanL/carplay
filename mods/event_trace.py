@@ -49,15 +49,18 @@ def apply(data, dispatch):
             b.I('add sp, sp, #8');b.I('pop {r0-r12, lr}')
         b.I(f'b #@original_{index}')
         hooks.extend((off,va,label) for off,va in sites)
-    for name,action,label in [('_Z13parseProtocoliPKhj',25,'rx_entry'),('_Z14sendProtocolToihPKht',24,'tx_entry')]:
+    for name,action,label in [('_Z13parseProtocoliPKhj',25,'rx_entry'),('_Z14sendProtocolToihPKht',24,'tx_entry'),('_ZN11UartContext4sendEPKhj',29,'wire_entry')]:
         va=e.sym(name); first=e.u32(va)
         b.L(label);b.I('push {r0-r12, lr}');b.I(f'mov r0, #{action}');b.I('mov r1, sp');b.I('bl #@dispatch');b.I('pop {r0-r12, lr}')
         if action==25:
             assert first==0xe3500005; b.I('cmp r0, #5')
-        else:
+        elif action==24:
             assert first==0xe59fc0d4
             value=e.u32(va+8+0xd4)
             b.I(f'movw r12, #{value & 65535}');b.I(f'movt r12, #{value >> 16}')
+        else:
+            assert va==0x1189d4 and first==0xe92d4070
+            b.I('push {r4-r6, lr}')
         ext[f'{label}_return']=va+4;b.I(f'b #@{label}_return')
         hooks.append((va,va,label)) # verified text VA equals file offset
     # Audited OTA CAN file selection/open/read/size and start branches. Exclude
@@ -65,7 +68,8 @@ def apply(data, dispatch):
     sites=[0x1189e4,0x1189f8,0x267f8c,0x267fa0,0x267fb8,0x267fd0,0x2680bc,0x2680d8,
            0x268174,0x268230,0x268254,0x268364,
            0x269c0c,0x269cb0,0x269cc8,0x2754c4,0x2754d8,
-           0x275068,0x27507c,0x2756dc,0x2756f0]
+           0x275068,0x27507c,0x2756dc,0x2756f0,
+           0x26b51c,0x26b654,0x26b660]
     for va in sites:
         word=e.u32(va);assert word&0x0f000000==0x0a000000 and word>>28<14,(hex(va),hex(word))
         displacement=word&0xffffff

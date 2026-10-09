@@ -34,6 +34,7 @@ static int (*p_raise)(int);
 static int (*p_create)(pthread_t *,const pthread_attr_t *,void *(*)(void *),void *);
 static int (*p_detach)(pthread_t),(*p_sleep)(useconds_t);
 static time_t (*p_time)(time_t *);
+static int (*p_clock_gettime)(clockid_t,struct timespec *);
 static int (*p_snprintf)(char *,size_t,const char *,...);
 static int (*p_vsnprintf)(char *,size_t,const char *,void *);
 static volatile int event_busy;
@@ -62,6 +63,7 @@ static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F1
 #define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
 static volatile int capturing,requested,worker_busy;
 static time_t started;
+static time_t started_monotonic;
 static int saved_brightness,blank;
 static const char *status="native idle";
 
@@ -91,6 +93,7 @@ static int init(resolver r) {
     LOAD(f_close,"fclose");LOAD(f_seek,"fseek");LOAD(f_tell,"ftell");LOAD(f_gets,"fgets");
     LOAD(p_open,"open");LOAD(p_read,"read");LOAD(p_write,"write");LOAD(p_close,"close");
     LOAD(p_mkdir,"mkdir");LOAD(p_rename,"rename");LOAD(p_time,"time");
+    p_clock_gettime=(void *)r(0,"clock_gettime");
     LOAD(p_create,"pthread_create");LOAD(p_detach,"pthread_detach");LOAD(p_sleep,"usleep");
     p_sync=(void *)r(0,"fsync");
     p_malloc=(void *)r(0,"malloc");p_free=(void *)r(0,"free");
@@ -142,18 +145,20 @@ static int trace(unsigned action,const uintptr_t *a) {
         if(n<0)return 0;if((size_t)n>=sizeof(text))event_truncated++;
         event("APP",text);return 1;
     }
-    if(action==24||action==25){
-        unsigned channel=(unsigned)a[0],type=action==24?(unsigned)a[1]:0;
+    if(action==24||action==25||action==29){
+        /* Context channel is not a protocol channel. Mark it 0 instead of
+         * guessing the object's ABI; preserve the exact framed byte buffer. */
+        unsigned channel=action==29?0:(unsigned)a[0],type=action==24?(unsigned)a[1]:0;
         const unsigned char *data=(void *)a[action==24?2:1];size_t size=a[action==24?3:2];
         unsigned id=__sync_add_and_fetch(&packet_sequence,1);
         int n=p_snprintf(text,sizeof(text),"channel=%u type=%u bytes=%lu packet=%u",channel,type,(unsigned long)size,id);
-        event(action==24?"TX_BEGIN":"RX_BEGIN",text);
+        event(action==29?"WIRE_BEGIN":action==24?"TX_BEGIN":"RX_BEGIN",text);
         if(!data||size>4096){event("FRAME_SKIP","null buffer or bytes > 4096");return 0;}
         /* Full packet in indexed chunks, not a silently truncated hex string. */
         for(size_t pos=0;pos<size;){size_t end=pos+128;if(end>size)end=size;
             n=p_snprintf(text,sizeof(text),"channel=%u packet=%u offset=%lu ",channel,id,(unsigned long)pos);
             for(;pos<end;pos++){const char hex[]="0123456789ABCDEF";text[n++]=hex[data[pos]>>4];text[n++]=hex[data[pos]&15];text[n++]=' ';}
-            text[n]=0;event(action==24?"TX_DATA":"RX_DATA",text);}
+            text[n]=0;event(action==29?"WIRE_DATA":action==24?"TX_DATA":"RX_DATA",text);}
         return 1;
     }
     if(action==26){unsigned code=a[0];const uintptr_t *args=a+2;
@@ -276,6 +281,13 @@ static void export_logs(void) {
     else write_file("/tmp/id6-native-export.status","native export finished",22);
 }
 static void schedule(void);
+/* Wall time can jump when the car/phone supplies a date. Never use it for
+ * capture duration. Failure is fail-closed, not unlimited recording. */
+static int capture_time_remaining(void) {
+    struct timespec now;
+    if(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&now))return 0;
+    return now.tv_sec>=started_monotonic&&now.tv_sec-started_monotonic<600;
+}
 static void *worker(void *unused) {
     (void)unused;
     int previous_brightness=-1;
@@ -284,7 +296,7 @@ static void *worker(void *unused) {
             if(path[0])append(firmware_last,sizeof(firmware_last),path,"");__sync_lock_release(&firmware_busy);if(path[0])inspect_firmware(path);}
         if(capturing&&brightness_instance&&get_brightness&&p_snprintf){void *b=brightness_instance();
             if(b){int value=get_brightness(b);if(value!=previous_brightness){char text[100];p_snprintf(text,sizeof(text),"SDK brightness=%d blank_overlay=%d",value,blank);event("DISPLAY_READBACK",text);previous_brightness=value;}}}
-        if(capturing&&p_time(0)-started>=600){event("STOP","600 second timeout");capturing=0;note("native stopped: 600 second timeout");requested=1;}
+        if(capturing&&!capture_time_remaining()){event("STOP","600 second monotonic timeout or clock failure");capturing=0;note("native stopped: monotonic time limit/clock failure");requested=1;}
         if(capturing){FILE *f=f_open("/tmp/id6-rx.log","rb");if(f){
             if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","RX size limit");capturing=0;note("native stopped: size limit");requested=1;}
             f_close(f);}}
@@ -307,11 +319,13 @@ static void schedule(void) {
 }
 static int diagnostics(int action) {
     if(action==1&&(!p_snprintf||!p_vsnprintf)){note("ERROR: diagnostic formatting functions unavailable");return 0;}
+    struct timespec clock_start;
+    if(action==1&&(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&clock_start))){note("ERROR: monotonic clock unavailable; recording not started");return 0;}
     if(action==1){capturing=0;p_rename("/tmp/id6-rx.log","/tmp/id6-rx.previous.log");
         p_rename("/tmp/id6-events.log","/tmp/id6-events.previous.log");event_dropped=0;event_truncated=0;packet_sequence=0;event_sequence=0;firmware_last[0]=0;firmware_pending[0]=0;
         if(!write_file("/tmp/id6-events.log","",0)){note("ERROR: native event file not writable");return 0;}
         if(!write_file("/tmp/id6-rx.log","",0)){note("ERROR: native RX file not writable");return 0;}
-        started=p_time(0);capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; r28 event trace");note("native recording; 600 seconds; RX/events each 4 MiB; stop/export button ends recording");
+        started=p_time(0);started_monotonic=clock_start.tv_sec;capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; monotonic 600 second limit");note("native recording; 600 monotonic seconds; RX/events each 4 MiB; stop/export button ends recording");
     }else{event("STOP","diagnostic stop/export requested");capturing=0;note("native stopped by diagnostic action 2; latest bounded snapshot");}
     requested=1;
     schedule();
@@ -376,14 +390,14 @@ static const char *vehicle_layout(const char *original) {
 __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
-    if(action>=23&&action<=28){int *error=p_errno?p_errno():0;int before=error?*error:0;
+    if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
     if(action==1||action==2){int ok=diagnostics((int)action);
         if(activity&&find_control&&set_text){void *label=find_control(activity,800031);
             if(label)set_text(label,ok?(action==1?"진단 수집 시작 / 최대 10분·RX 및 사건 각 4MiB":"수집 종료 / USB 내보내기 요청됨"):"진단 시작 실패 / 저장 상태를 확인하세요.");}
         return ok;}
-    if(action==3)return capturing&&p_time(0)-started<600;
+    if(action==3)return capturing&&capture_time_remaining();
     if(action==14){chooser_ready=0;return 1;}
     if(action==22){
         if(!activity||!chooser_ready||!p_system)return 0;

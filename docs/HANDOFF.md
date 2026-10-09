@@ -1,5 +1,15 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r29:** [실기 CAN 시작 응답 조사/clock 보호](id6-r29-can-handshake-and-clock.md).
+> r28 실기: 파일 무결성/UART9bytes 송신·재시도 성공, CAN 시작ACK/데이터 전송 없음.
+> 주야간8D1/0에 따라SDK38/100 변동 확인. 조도 즉시 전환은 미해결.
+> D0 43/5C는 RPM 경로, 조도 아니다. CAN 박스 라벨 확인 불가능하다는 사용자 답변.
+> 시각이9시간 뒤로 바뀌는 로그 확보.600초 제한은monotonic/fail-closed로 수정.
+> r29는 최종UART프레임 및 DE승인 처리 분기 계측, 무손실/하드웨어 해결 주장 금지.
+> Linux mount/full-tree 및 최종2,145파일 검증. IMG20,398,652bytes.
+> codex/id6-r29-release-20261009 / id6-v5-r29. main 변경/자동 flash 없음.
+> UI3+3/28차종/저장·재부팅/색상 제거/밝기38..100/화면끄기 유지.
+
 > **2026-10-09 r28:** [진단 확대 및 최대 밝기 확인](id6-r28-diagnostics-and-brightness.md).
 > 실기 수집 경로는 설정 버튼이다. 2580 실패 보고 유지; 과거 STATUS의2582는 고정 문구.
 > RX/TX, UART write 결과, CAN 파일 검사 분기·헤더/길이/체크섬,

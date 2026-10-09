@@ -26,9 +26,10 @@ from tools.compact_id6_r19 import omissions
 ROOT=Path(__file__).resolve().parents[1]
 LIMIT=20689468
 
-def build(host,port,user,password):
+def build(host,port,user,password,revision='r28'):
     os.chdir(ROOT)
-    run='id6-r28-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
+    if revision not in ('r28','r29'):raise ValueError('Unsupported release revision')
+    run='id6-'+revision+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
     # Host keys stay outside the repository. Pin a first-use localhost VM key.
@@ -78,6 +79,7 @@ def build(host,port,user,password):
         shutil.copytree(tree,pack,ignore=ignore)
         manifest=json.loads((out/'manifest.json').read_text(encoding='utf8'))
         manifest['tree_sha256']={p.relative_to(pack).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in pack.rglob('*') if p.is_file()}
+        manifest['revision']=revision+'-device-candidate'
         manifest['native_helper_source_sha256']=hashlib.sha256((ROOT/'mods/native_id6.c').read_bytes().replace(b'\r\n',b'\n')).hexdigest()
         manifest['native_helper_source_encoding']='UTF-8; LF normalized before Ubuntu compilation'
         manifest['native_helper_sha256']=hashlib.sha256(helper.read_bytes()).hexdigest()
@@ -92,22 +94,24 @@ def build(host,port,user,password):
         assert not list((pack/'ui').glob('*-color.ftu'))
         assert b'id6-color' not in helper.read_bytes()
         manifest['runtime_color_enabled']=False
-        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r28.sqfs'),sudo=True)
-        sqfs=local/'UI-ID6-r28.sqfs';s.get(remote+'/UI-ID6-r28.sqfs',str(sqfs));s.close()
-        img=local/'UI-ID6-r28.img';manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
+        stem='UI-ID6-'+revision
+        execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/'+stem+'.sqfs'),sudo=True)
+        sqfs=local/(stem+'.sqfs');s.get(remote+'/'+stem+'.sqfs',str(sqfs));s.close()
+        img=local/(stem+'.img');manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
         manifest.update(linux_kernel_mount_and_full_tree_diff=True,max_wrapped_bytes=LIMIT,
                         img_sha256=hashlib.sha256(img.read_bytes()).hexdigest(),img_bytes=img.stat().st_size)
         saved=local/'manifest.json';saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
         extracted=local/'final-extracted';unpack(img,extracted);verify(extracted,saved)
-        (local/'UI-ID6-r28.img.sha256').write_text(manifest['img_sha256']+'  UI-ID6-r28.img\n',encoding='ascii')
+        (local/(stem+'.img.sha256')).write_text(manifest['img_sha256']+'  '+stem+'.img\n',encoding='ascii')
         manifest['final_extraction_all_hashes_verified']=True
         saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
-        print('ID6_R28_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
+        print('ID6_'+revision.upper()+'_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
         return local
     finally:
         client.close();(local/'ubuntu-build.log').write_text('\n'.join(log),encoding='utf8')
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=2222);p.add_argument('--user',default='user')
+    p.add_argument('--revision',choices=('r28','r29'),default='r28')
     a=p.parse_args();password=os.environ.get('ID6_VM_PASSWORD') or getpass.getpass('Ubuntu SSH password: ')
-    build(a.host,a.port,a.user,password)
+    build(a.host,a.port,a.user,password,a.revision)
