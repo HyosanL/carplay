@@ -66,14 +66,6 @@ def test_vehicle_radio_intercepts_only_model_controls(binary,wid):
     assert c.call(e.sym('_ZN10bgActivity16onCheckedChangedEP12ZKRadioGroupi'),r0=THIS,r1=0x60002000,r2=wid)==1
     assert c.calls[-1][:3]==('native',100+wid-(22005 if wid<22040 else 22040),THIS)
 
-@pytest.mark.parametrize('wid,action',[(800058,18),(800059,19),*[(800060+i,160+i) for i in range(10)]])
-def test_runtime_color_buttons_use_registered_bg_callback(binary,wid,action):
-    data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
-    c.stub(e.plt_stub('_ZNK6ZKBase5getIDEv'),'id',ret=wid)
-    c.stub(labels['dispatch'],'native',ret=1)
-    assert c.call(e.sym('_ZN10bgActivity7onClickEP6ZKBase'),r0=THIS,r1=0x60002000)==1
-    assert c.calls[-1][:3]==('native',action,THIS)
-
 @pytest.mark.parametrize('offset',(22100,22200))
 @pytest.mark.parametrize('index',range(28))
 def test_extended_oem_model_radio_dispatch(binary,offset,index):

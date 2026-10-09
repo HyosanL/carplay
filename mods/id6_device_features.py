@@ -40,7 +40,6 @@ def patch(data,pristine,screen,dispatch):
         ids=({800020:20,800021:1,800022:2} if category=='settings' else
              {800050:30,800051:31} if category=='main' else {22005+i:100+i for i in range(6)})
         if category=='vehicle_radio':ids.update({22040+i:100+i for i in range(6)})
-        if category=='vehicle':ids.update({800058:18,800059:19,**{800060+i:160+i for i in range(10)}})
         for wid,action in ids.items():
             b.I(f'movw r0, #{wid&65535}')
             if wid>>16:b.I(f'movt r0, #{wid>>16}')
