@@ -13,6 +13,15 @@ The existing change-detect + "send serial type 0x8d" path is untouched.
 CAN filter is wide open (ID=0/mask=0), so 0x32E already reaches the decoder.
 .mce checksum @0x74 = 32-bit additive sum of the payload; recomputed here.
 """
+# Historical candidate: the address model below predates the linked-base audit.
+# Do not silently produce a flashable-looking file from invalid absolute branches.
+raise SystemExit(
+    'CAN candidate generation disabled: archived CAN payload is linked at '
+    '0x08002000, not BASE=0x08000000 below. Ambient signal/thresholds and '
+    'installed bootloader compatibility remain unverified. See '
+    'docs/can-mcu-relay-audit-2026-10-09.md. No output was written.'
+)
+
 import os, struct, zipfile
 from keystone import Ks, KS_ARCH_ARM, KS_MODE_THUMB, KS_MODE_LITTLE_ENDIAN
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_LITTLE_ENDIAN

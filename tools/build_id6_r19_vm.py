@@ -28,7 +28,7 @@ LIMIT=20689468
 
 def build(host,port,user,password,revision='r28'):
     os.chdir(ROOT)
-    if revision not in ('r28','r29'):raise ValueError('Unsupported release revision')
+    if revision not in ('r28','r29','r30'):raise ValueError('Unsupported release revision')
     run='id6-'+revision+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
@@ -112,6 +112,6 @@ def build(host,port,user,password,revision='r28'):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=2222);p.add_argument('--user',default='user')
-    p.add_argument('--revision',choices=('r28','r29'),default='r28')
+    p.add_argument('--revision',choices=('r28','r29','r30'),default='r28')
     a=p.parse_args();password=os.environ.get('ID6_VM_PASSWORD') or getpass.getpass('Ubuntu SSH password: ')
     build(a.host,a.port,a.user,password,a.revision)

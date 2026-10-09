@@ -15,7 +15,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -137,6 +137,50 @@ static void event(const char *kind,const char *text) {
             else event_dropped++;}else event_dropped++;f_close(f);}else event_dropped++;}
     __sync_lock_release(&event_busy);
 }
+/* Passive bounded stream recognizer. Never sends or acknowledges anything.
+ * Only channel5 RX is interpreted; WIRE is the pre-write buffer, not a pin trace. */
+struct can_stream {unsigned char data[4096];unsigned used,valid,bad;};
+static struct can_stream can_rx,can_wire;
+static unsigned can_requests,can_wire_starts,can_accepted,can_refused,can_other_de;
+static unsigned can_metadata,can_blocks,can_finished,can_summary_dropped,can_last_status;
+static volatile int can_summary_busy;
+static void can_observe(struct can_stream *stream,const unsigned char *data,size_t count,int rx){
+    for(size_t i=0;i<count;i++){
+        if(stream->used>=sizeof(stream->data)){stream->used=0;stream->bad++;}
+        stream->data[stream->used++]=data[i];
+        while(stream->used){
+            if(stream->data[0]!=0xaa){for(unsigned j=1;j<stream->used;j++)stream->data[j-1]=stream->data[j];stream->used--;continue;}
+            if(stream->used<2)break;
+            if(stream->data[1]!=0x55){for(unsigned j=1;j<stream->used;j++)stream->data[j-1]=stream->data[j];stream->used--;continue;}
+            if(stream->used<4)break;
+            unsigned size=((unsigned)stream->data[2]<<8)|stream->data[3];size+=4;
+            if(size<6||size>sizeof(stream->data)){stream->data[0]=0;stream->bad++;continue;}
+            if(stream->used<size)break;
+            unsigned sum=0;for(unsigned j=2;j<size;j++)sum+=stream->data[j];
+            if(sum&255){stream->data[0]=0;stream->bad++;continue;}
+            stream->valid++;
+            unsigned kind=stream->data[4],payload=size-6;
+            if(!rx&&kind==0x4c&&payload==3&&stream->data[5]==0x10&&stream->data[6]==4&&stream->data[7]==0)can_wire_starts++;
+            if(rx&&kind==0xde){
+                if(payload>=3&&stream->data[6]==4){unsigned sub=stream->data[5],status=stream->data[7];
+                    if(sub==0x10){can_last_status=status;if(status==0)can_accepted++;else can_refused++;}
+                    else if(sub==0x11)can_metadata++;
+                    else if(sub==0x12)can_blocks++;
+                    else if(sub==0x13)can_finished++;
+                    else can_other_de++;
+                }else can_other_de++;
+            }
+            for(unsigned j=size;j<stream->used;j++)stream->data[j-size]=stream->data[j];stream->used-=size;
+        }
+    }
+}
+static int can_reset(void){
+    if(__sync_lock_test_and_set(&can_summary_busy,1))return 0;
+    can_rx.used=can_rx.valid=can_rx.bad=can_wire.used=can_wire.valid=can_wire.bad=0;
+    can_requests=can_wire_starts=can_accepted=can_refused=can_other_de=0;
+    can_metadata=can_blocks=can_finished=can_summary_dropped=can_last_status=0;
+    __sync_lock_release(&can_summary_busy);return 1;
+}
 static int trace(unsigned action,const uintptr_t *a) {
     if(!capturing||!a||!p_snprintf)return 0;
     char text[1200];
@@ -150,6 +194,15 @@ static int trace(unsigned action,const uintptr_t *a) {
          * guessing the object's ABI; preserve the exact framed byte buffer. */
         unsigned channel=action==29?0:(unsigned)a[0],type=action==24?(unsigned)a[1]:0;
         const unsigned char *data=(void *)a[action==24?2:1];size_t size=a[action==24?3:2];
+        if(data&&size<=4096){
+            if(__sync_lock_test_and_set(&can_summary_busy,1))__sync_fetch_and_add(&can_summary_dropped,1);
+            else{
+                if(action==24&&channel==5&&type==0x4c&&size==3&&data[0]==0x10&&data[1]==4&&data[2]==0)can_requests++;
+                if(action==25&&channel==5)can_observe(&can_rx,data,size,1);
+                if(action==29)can_observe(&can_wire,data,size,0);
+                __sync_lock_release(&can_summary_busy);
+            }
+        }
         unsigned id=__sync_add_and_fetch(&packet_sequence,1);
         int n=p_snprintf(text,sizeof(text),"channel=%u type=%u bytes=%lu packet=%u",channel,type,(unsigned long)size,id);
         event(action==29?"WIRE_BEGIN":action==24?"TX_BEGIN":"RX_BEGIN",text);
@@ -249,6 +302,19 @@ static int export_volume(const char *mount) {
         p_closedir(d);}}
     append(path,sizeof(path),dir,"/id6-events.log");copy_file("/tmp/id6-events.log",path,4194304);
     append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
+    if(p_snprintf&&!__sync_lock_test_and_set(&can_summary_busy,1)){
+        char summary[1800];int n=p_snprintf(summary,sizeof(summary),
+          "CAN passive summary v1\nsession_start_epoch=%lu\nstart_requests=%u\nstart_wire_buffers=%u\nrx_channel5_valid=%u\nrx_bad_checksum_or_length=%u\nrx_partial_bytes=%u\nstart_accepted=%u\nstart_refused=%u\nlast_start_status=%u\nother_DE=%u\nmetadata_replies=%u\nblock_replies=%u\nversion_subtype13_messages=%u\nsummary_dropped=%u\nevent_dropped=%u\nevent_truncated=%u\n"
+          "WIRE is pre-write, not physical delivery. No direct MCU-CAN UART capture.\n"
+          "No ACK does not distinguish MCU relay failure from CAN bootloader failure.\n"
+          "DE00/00 is not a start ACK. Subtype13 is not proof of completed flash.\n"
+          "Checksum assumes observed twos-complement protocol. Raw events remain authoritative.\n",
+          (unsigned long)started,can_requests,can_wire_starts,can_rx.valid,can_rx.bad,can_rx.used,
+          can_accepted,can_refused,can_last_status,can_other_de,can_metadata,can_blocks,can_finished,
+          can_summary_dropped,event_dropped,event_truncated);
+        __sync_lock_release(&can_summary_busy);
+        append(path,sizeof(path),dir,"/can-update-summary.txt");if(n>0&&(size_t)n<sizeof(summary))ok=write_file(path,summary,n)&&ok;
+    }
     if(p_snprintf){char counters[512];int n=p_snprintf(counters,sizeof(counters),"session_start_epoch=%lu\nevent_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX 4MiB; events 4MiB; one previous session\nRX entry before channel filter; TX protocol requests; APP messages; display requests and SDK readback\nNot raw vehicle CAN; not photometric measurement.\n",(unsigned long)started,event_dropped,event_truncated);
         append(path,sizeof(path),dir,"/coverage.txt");if(n>0&&(size_t)n<sizeof(counters))write_file(path,counters,n);}
     append(path,sizeof(path),dir,"/id6-rx.log");
@@ -321,7 +387,7 @@ static int diagnostics(int action) {
     if(action==1&&(!p_snprintf||!p_vsnprintf)){note("ERROR: diagnostic formatting functions unavailable");return 0;}
     struct timespec clock_start;
     if(action==1&&(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&clock_start))){note("ERROR: monotonic clock unavailable; recording not started");return 0;}
-    if(action==1){capturing=0;p_rename("/tmp/id6-rx.log","/tmp/id6-rx.previous.log");
+    if(action==1){capturing=0;if(!can_reset()){note("ERROR: diagnostic summary busy; retry start");return 0;}p_rename("/tmp/id6-rx.log","/tmp/id6-rx.previous.log");
         p_rename("/tmp/id6-events.log","/tmp/id6-events.previous.log");event_dropped=0;event_truncated=0;packet_sequence=0;event_sequence=0;firmware_last[0]=0;firmware_pending[0]=0;
         if(!write_file("/tmp/id6-events.log","",0)){note("ERROR: native event file not writable");return 0;}
         if(!write_file("/tmp/id6-rx.log","",0)){note("ERROR: native RX file not writable");return 0;}

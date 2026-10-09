@@ -1,5 +1,34 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r30:** [MCU 응답 변환 및 앱 요약 수집](id6-r30-can-response-and-summary.md).
+> 보관 MCU 내부 E0/01→DE10/04/00, E0/00→DE10/04/01 실행 시험 확인.
+> 설정에서 시작/종료하는 수집에 can-update-summary.txt 추가. 요청/WIRE/RX/승인/거절/손실 집계.
+> 관찰만 수행, CAN 진입 명령/승인 조건/MCU/CAN firmware는 변경하지 않음.
+> 내부 MCU↔CAN 선로는 앱에서 보이지 않으며 CAN0%/조도 즉시 전환은 미해결.
+> codex/id6-r30-release-20261009 / id6-v5-r30. main 변경/자동 flash 없음.
+> 최신 IMG 및 검증 수치는 releases/id6-v5-r30/verification.json 참조.
+
+> **2026-10-09 구형 CAN 업데이트 비교:** [5버전 ARM 실행/OTA 서버](can-update-version-comparison-2026-10-09.md).
+> 2411/2412/2603/2607/2609 시작wire AA5500054C1004009B 동일, DE10/04/status0 조건 동일.
+> DE00/00은 구형도 승인 아님. 새30시험 통과; 시작방식 차이가0% 원인이라는 증거 없음.
+> 서버CAN URL은322MB ZIP/485항목/PDF152/firmware0. 전체 다운로드 안 함.
+> 관련 대체명404, bucket목록403. 유효한 최신CAN 파일 미확보. 새IMG/기기변경 없음.
+
+> **2026-10-09 CAN 중계 심화:** [MCU/CAN 링크 주소 및 진입 명령](can-mcu-relay-audit-2026-10-09.md).
+> 보관 MCU payload 링크0x08004000 / CAN0x08002000. 이전0x08000000 주소 해석 일부 오류.
+> 올바른 base로 실제 Thumb 실행: MCU4C10/04/00 → USART3 queue50/01,
+> CAN app은0x08001800에A5 진입표시/재시작. 부트로더는 MCE에 없음.
+> tests/test_can_mcu_relay.py5시험 통과. 실기 중계/현재 MCU0_00_94는 미확인.
+> 역사 mods/patch_canbus.py 생성 차단; 기존 후보 MCE flash 금지. 기존 자료 삭제 없음.
+> 새 IMG/기기 변경 없음. CAN0% 및 조도 즉시 전환은 미해결.
+
+> **2026-10-09 CarPlay 위치/발열 조사:** [GPS/방위/전력 조사](carplay-location-power-investigation-2026-10-09.md).
+> 사용자: iPhone Air, 무선 CarPlay+무선 충전, 카카오내비/티맵+Spotify. 출발 방향 오판 추가.
+> r29 실기 RX109 valid, UART9/9 두 회, DE00/00 일곱 회; DE10/04 승인 없음.
+> GPS 시작/종료 요청 코드 발견. 실제 GNSS/heading→아이폰 전달 및 열 개선은 미확인.
+> PC 분석기 GPS 요청 횟수 추가, 관련13시험 통과. 새 IMG/기기 패치/릴리즈 없음.
+> CarLife heading 문자열을 CarPlay 근거로 사용하지 않는다. 조향각은 절대 방위가 아니다.
+
 > **2026-10-09 r29:** [실기 CAN 시작 응답 조사/clock 보호](id6-r29-can-handshake-and-clock.md).
 > r28 실기: 파일 무결성/UART9bytes 송신·재시도 성공, CAN 시작ACK/데이터 전송 없음.
 > 주야간8D1/0에 따라SDK38/100 변동 확인. 조도 즉시 전환은 미해결.

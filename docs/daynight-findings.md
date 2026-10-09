@@ -1,5 +1,10 @@
 # Day/night trigger (`0x202` → `0x32E`) — reverse-engineering findings
 
+> **2026-10-09 linked-address correction:** archived MCU payload is linked at
+> 0x08004000, CAN at0x08002000, not0x08000000. Old absolute addresses/emulator
+> runs need re-audit. Historical ambient MCE generation is blocked; do not flash
+> those candidates. See [relay audit](can-mcu-relay-audit-2026-10-09.md).
+
 > **Historical notebook:** early sections contain superseded hypotheses. The actual
 > 0x202 decoder was found in §4f. Some early MCE offsets and CRC16 references are wrong:
 > build stamp is @0x34, version @0x44; short serial frames use an additive checksum.

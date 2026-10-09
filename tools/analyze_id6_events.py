@@ -27,6 +27,22 @@ BRANCHES={
  '0026b660':'CAN update-start status check: r9=0 accepts; nonzero returns without transfer',
 }
 
+def summarize_carplay_evidence(events):
+    """Count known app markers only; never infer a fix or expose location text.
+
+    GPS START/STOP are request markers, not evidence of GNSS reception or
+    iPhone consumption. APP capture may omit vendor-library logs entirely.
+    """
+    markers = {'gps_start_requests': 'GPS START--------------!!!',
+               'gps_stop_requests': 'GPS STOP--------------!!!'}
+    counts = {key: sum(event['kind'] == 'APP' and marker in event['text']
+                       for event in events) for key, marker in markers.items()}
+    return {**counts, 'gnss_fix_verified': False,
+            'location_delivery_to_iphone_verified': False,
+            'steering_angle_delivery_verified': False,
+            'note': 'Request markers alone do not prove location delivery. Zero markers do not prove GPS is unsupported or CarPlay inactive. Vendor-library capture coverage is unverified.'}
+
+
 def analyze(text):
     packets={};events=[];issues=[];clock_changes=[];previous=None
     for line in text.splitlines():
@@ -58,6 +74,7 @@ def analyze(text):
         else:tx.append(dict(epoch=p['epoch'],channel=p['channel'],type=f'0x{p["type"]:02x}',size=p['size'],payload=p['data'].hex(' ')))
     return dict(events=len(events),tx_requests=tx,rx_by_channel={str(ch):analyze_rx(bytes(raw)) for ch,raw in streams.items()},
                 wire_transmissions=wire,clock_changes=clock_changes,
+                carplay_evidence=summarize_carplay_evidence(events),
                 update_and_display_events=[e for e in events if e['kind'] not in ('RX_BEGIN','RX_DATA','TX_BEGIN','TX_DATA','WIRE_BEGIN','WIRE_DATA')],
                 capture_issues=issues,note='TX request or UART write success is not CAN acceptance/completion. Missing ACK with dropped/incomplete capture is inconclusive. SDK values are not physical luminance; filtered vehicle CAN is unavailable.')
 
