@@ -15,9 +15,12 @@ def analyze(data):
         if tag==1:records.append({'event':'location_message','message_id':f'0x{a:04x}'})
         elif tag==2:records.append({'event':'start_callback_dispatch','sentence_mask':a,'update_rate_raw':b})
         elif tag==3:records.append({'event':'stop_callback_dispatch'})
+        elif tag==4:records.append({'event':'start_callback_presence','present':bool(a)})
+        elif tag==5:records.append({'event':'start_callback_call_path'})
+        elif tag==6:records.append({'event':'start_callback_returned'})
         else:issues.append(f'unknown tag{tag} at{offset}')
     return {'records':records,'issues':issues,'location_delivery_verified':False,
-            'note':'Handler/dispatch reach only. Does not prove callback exists, success, coordinates or iPhone consumption. No coordinates are stored.'}
+            'note':'Presence/call/return records do not prove success, coordinates or iPhone consumption. Dispatch alone does not prove callback exists. No coordinates are stored.'}
 
 
 if __name__=='__main__':

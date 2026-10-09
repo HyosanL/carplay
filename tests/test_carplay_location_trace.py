@@ -7,11 +7,14 @@ from mods.elf32 import Elf
 from unicorn.arm_const import UC_ARM_REG_R4, UC_ARM_REG_R8, UC_ARM_REG_CPSR
 
 
-def run(tag, gate=True, count=0, busy=False, token=123):
+def run(tag, gate=True, count=0, busy=False, token=123, callback_trace=False, callback_pointer=0x9abc, full_start=False):
     pristine = Path('build/base_ota/lib/libiap.so').read_bytes()
-    data, labels = apply(pristine); e = Elf(data); core = SoCore(data)
+    data, labels = apply(pristine, callback_trace=callback_trace); e = Elf(data); core = SoCore(data)
     context = SCRATCH + 512
     core.uc.mem_write(context, struct.pack('<HHIII', 5, 4, 0, 0, 0))
+    if full_start:
+        core.uc.mem_write(context+12, struct.pack('<I', BASE+0x13ee0 if callback_pointer else 0))
+        core.stub(0x13ee0, 'location_callback', ret=0)
     core.uc.reg_write(UC_ARM_REG_R4, context)
     core.write_u32(labels['token'], 123); core.write_u32(labels['count'], count)
     core.write_u32(labels['lock'], int(busy))
@@ -32,16 +35,20 @@ def run(tag, gate=True, count=0, busy=False, token=123):
     core.stub(e.plt_stub('read'), 'read', fn=read_file)
     core.stub(e.plt_stub('write'), 'write', fn=write_file)
     core.stub(e.plt_stub('close'), 'close', ret=0)
-    site = dict((t, a) for a, t in SITES)[tag]
-    core.exit_at(site + 4, 'original')
+    sites = SITES + (((0x14080,4),(0x14088,5),(0x14098,6)) if callback_trace else ())
+    site = dict((t, a) for a, t in sites)[tag]
+    core.exit_at(0x14028 if tag == 6 or full_start else site + 4, 'original')
     core.uc.reg_write(UC_ARM_REG_R8, 0xabcdef01)
     core.uc.reg_write(UC_ARM_REG_CPSR, 0xa0000010)
-    core.call(site, r0=0xfffa, r1=0x1234, r2=0x5678, r3=0x9abc)
+    core.call(site, r0=0xfffa, r1=0x1234, r2=0x5678, r3=callback_pointer)
     assert core.passthrough[0] == 'original'
     assert core.uc.reg_read(UC_ARM_REG_R8) == 0xabcdef01
     assert core.uc.reg_read(UC_ARM_REG_R4) == context
     assert bytes(core.uc.mem_read(errno_pointer, 4)) == struct.pack('<I', 41)
-    assert core.uc.reg_read(UC_ARM_REG_CPSR) & 0xf0000000 == 0xa0000000
+    if tag != 4 and not full_start:
+        assert core.uc.reg_read(UC_ARM_REG_CPSR) & 0xf0000000 == 0xa0000000
+    elif tag == 4:
+        assert bool(core.uc.reg_read(UC_ARM_REG_CPSR) & 0x40000000) == (callback_pointer == 0)
     return writes, opens, core, labels
 
 
@@ -83,3 +90,29 @@ def test_metadata_decoder_never_claims_delivered_fix():
     assert a['records'][0]['sentence_mask']==5
     assert not a['location_delivery_verified']
     assert analyze(b'LCP1')['issues']
+
+
+@pytest.mark.parametrize('tag,fields', [(4,(1,0)),(5,(0,0)),(6,(0,0))])
+def test_callback_trace_metadata_and_resume(tag,fields):
+    writes,_,_,_=run(tag,callback_trace=True)
+    assert writes == [b'LCP1'+struct.pack('<III',tag,*fields)]
+
+
+def test_null_callback_is_reported_without_pointer_bytes():
+    writes,_,_,_=run(4,callback_trace=True,callback_pointer=0)
+    assert writes == [b'LCP1'+struct.pack('<III',4,0,0)]
+
+
+def test_callback_return_does_not_claim_location_delivery():
+    from tools.analyze_iap2_location import analyze
+    result=analyze(b'LCP1'+struct.pack('<III',6,0,0))
+    assert result['records'][0]['event']=='start_callback_returned'
+    assert not result['location_delivery_verified']
+
+
+@pytest.mark.parametrize('present', [False,True])
+def test_real_start_branch_calls_only_nonnull_callback_and_records_return(present):
+    writes,_,core,_=run(2,callback_trace=True,full_start=True,callback_pointer=int(present))
+    tags=[struct.unpack_from('<I',w,4)[0] for w in writes]
+    assert tags==([2,4,5,6] if present else [2,4])
+    assert struct.unpack_from('<I',writes[1],8)[0]==int(present)

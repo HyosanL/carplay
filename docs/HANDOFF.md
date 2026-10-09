@@ -1,5 +1,12 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r32 후보:** [위치 송신 준비/콜백 계측](id6-r32-location-preparation.md).
+> 실제 r31 ZIP에서 iAP2 0xFFFA/mask7/raw4 요청 도달 확인. 좌표 송신은 미확인.
+> 호스트 송신 준비 계약은 실제 기기 transport가 아님. 새 후보는 callback 존재/호출/복귀와
+> 읽기 전용 device-name 목록을 수집. CAN UART9/9 두 회, 승인0; 우회/강제전송 없음.
+> 55 관련시험/기존379시험/Ubuntu native mock 통과. Linux kernel/full-tree 및 IMG2145hash 검증.
+> releases/id6-v5-r32/verification.json 참조. 실제 송신/기기 r32 확인은 미완료.
+
 > **2026-10-09 r31:** [iAP2 위치 module 수동 관찰](id6-r31-carplay-location-probes.md).
 > lylinkapp의 iAP logger는 no-op,info출력 disabled. 전역로그 활성화 대신 libiap 위치handler 계측.
 > 진단시작/종료 gate, 요청ID·mask/rate만1024records/process/session,새 iap2-location.bin export.

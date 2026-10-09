@@ -166,6 +166,8 @@ int main(int argc,char **argv) {
     assert(strstr(events,"size_match=1 sum_match=1"));
     assert(strstr(events,"site=00268174"));assert(strstr(events,"settings timer_id=13"));
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/coverage.txt","r");assert(f);fclose(f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/location-source-inventory.txt","r");assert(f);fclose(f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/tty-drivers.txt","r");assert(f);fclose(f);
     f=test_fopen("/media/USB space/ID6-DIAG-NATIVE/STATUS.txt","r");assert(f);fclose(f);
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log","r");assert(f);
     char data[32];assert(fgets(data,sizeof(data),f));fclose(f);assert(!strcmp(data,"AA 55 RX\n"));

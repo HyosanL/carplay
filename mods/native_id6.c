@@ -15,7 +15,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -135,7 +135,7 @@ static void location_start(void){
     uint32_t token=(uint32_t)started_monotonic+(++location_session)*1000003u;
     const char *message="location capture unavailable: unlink or file initialization failed\n";
     if(p_unlink&&write_file("/tmp/id6-location.bin","",0)&&write_file("/tmp/id6-link.capture",&token,4))
-        message="location metadata capture enabled; max1024 records/process/session,16KiB; no coordinates; requires r31 libiap probes\n";
+        message="location metadata capture enabled; max1024 records/process/session,16KiB; no coordinates; r32 callback presence/call/return probes\n";
     write_file("/tmp/id6-location.status",message,length(message));
 }
 static void event(const char *kind,const char *text) {
@@ -294,6 +294,27 @@ static int owned_directory(const char *dir) {
     char data[32]={0};ssize_t n=p_read(fd,data,sizeof(data)-1);p_close(fd);
     return n==(ssize_t)(sizeof(marker)-1)&&equal(data,marker);
 }
+static void export_location_inventory(const char *dir) {
+    char path[640],inventory[4096];
+    const char notice[]="Read-only device-name inventory; does not prove GNSS hardware or a usable source. No UART opened, no coordinates read.\n";
+    memcpy(inventory,notice,sizeof(notice));size_t used=sizeof(notice)-1;
+    if(p_opendir&&p_readdir&&p_closedir){DIR *d=p_opendir("/dev");
+        if(d){struct dirent *entry;unsigned count=0;
+            while(count<64&&(entry=p_readdir(d))){const char *name=entry->d_name;
+                if(!prefix(name,"tty")&&!prefix(name,"gps")&&!prefix(name,"gnss"))continue;
+                size_t n=length(name);if(used+n+6>=sizeof(inventory))break;
+                memcpy(inventory+used,"/dev/",5);used+=5;memcpy(inventory+used,name,n);used+=n;inventory[used++]='\n';count++;}
+            p_closedir(d);
+        }else{const char missing[]="Device directory unavailable; absence cannot be inferred.\n";
+            memcpy(inventory+used,missing,sizeof(missing)-1);used+=sizeof(missing)-1;}}
+    else{const char missing[]="Directory APIs unavailable; absence cannot be inferred.\n";
+        memcpy(inventory+used,missing,sizeof(missing)-1);used+=sizeof(missing)-1;}
+    append(path,sizeof(path),dir,"/location-source-inventory.txt");write_file(path,inventory,used);
+    append(path,sizeof(path),dir,"/tty-drivers.txt");
+    if(!copy_file("/proc/tty/drivers",path,8192)){
+        const char missing[]="TTY driver inventory unavailable; not proof that GNSS is absent.\n";
+        write_file(path,missing,sizeof(missing)-1);}
+}
 static int export_volume(const char *mount) {
     char dir[600],path[640];if(!append(dir,sizeof(dir),mount,"/ID6-DIAG-NATIVE"))return 0;
     if(!owned_directory(dir))return 0;
@@ -315,6 +336,7 @@ static int export_volume(const char *mount) {
     append(path,sizeof(path),dir,"/id6-events.log");copy_file("/tmp/id6-events.log",path,4194304);
     append(path,sizeof(path),dir,"/iap2-location.bin");copy_file("/tmp/id6-location.bin",path,65536);
     append(path,sizeof(path),dir,"/iap2-location-status.txt");copy_file("/tmp/id6-location.status",path,4096);
+    export_location_inventory(dir);
     append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
     if(p_snprintf&&!__sync_lock_test_and_set(&can_summary_busy,1)){
         char summary[1800];int n=p_snprintf(summary,sizeof(summary),
