@@ -20,6 +20,7 @@ static FILE *test_fopen(const char *path,const char *mode) {char p[2048];mapped(
 static int test_open(const char *path,int flags,...) {char p[2048];mapped(p,path);return open(p,flags,0600);}
 static int test_mkdir(const char *path,mode_t mode) {char p[2048];mapped(p,path);return mkdir(p,mode);}
 static int test_rename(const char *a,const char *b) {char x[2048],y[2048];mapped(x,a);mapped(y,b);return rename(x,y);}
+static int test_unlink(const char *path){char p[2048];mapped(p,path);return unlink(p);}
 static void *instance(void) {return (void *)1;}
 static int brightness(void *unused) {(void)unused;return level;}
 static void setlevel(void *unused,int n) {(void)unused;level=n;}
@@ -45,6 +46,7 @@ static void *lookup(void *h,const char *name) {
     if(!strcmp(name,"open"))return test_open;
     if(!strcmp(name,"mkdir"))return test_mkdir;
     if(!strcmp(name,"rename"))return test_rename;
+    if(!strcmp(name,"unlink"))return test_unlink;
     if(!strcmp(name,"system"))return test_system;
     if(!strcmp(name,"_ZN16BrightnessHelper11getInstanceEv"))return instance;
     if(!strcmp(name,"_ZNK16BrightnessHelper13getBrightnessEv"))return brightness;
@@ -143,6 +145,10 @@ int main(int argc,char **argv) {
     assert(id6_native(2,0,lookup)==1);assert(id6_native(3,0,lookup)==0);
     for(int i=0;i<30&&worker_busy;i++)usleep(100000);
     assert(!worker_busy);
+    f=test_fopen("/tmp/id6-link.capture","rb");assert(!f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/iap2-location-status.txt","r");assert(f);
+    char location_status[256]={0};fread(location_status,1,sizeof(location_status)-1,f);fclose(f);
+    assert(strstr(location_status,"location metadata capture enabled"));
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/can-update-summary.txt","r");assert(f);
     char can_report[2048]={0};fread(can_report,1,sizeof(can_report)-1,f);fclose(f);
     assert(strstr(can_report,"start_wire_buffers=1\n"));

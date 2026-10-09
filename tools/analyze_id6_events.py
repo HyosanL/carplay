@@ -30,8 +30,9 @@ BRANCHES={
 def summarize_carplay_evidence(events):
     """Count known app markers only; never infer a fix or expose location text.
 
-    GPS START/STOP are request markers, not evidence of GNSS reception or
-    iPhone consumption. APP capture may omit vendor-library logs entirely.
+    Legacy GPS START/STOP labels are NOT reliable GNSS request markers.
+    Archived MCU type14 executes navigation audio control. Keep old field
+    names for report compatibility only. APP capture may omit vendor logs.
     """
     markers = {'gps_start_requests': 'GPS START--------------!!!',
                'gps_stop_requests': 'GPS STOP--------------!!!'}
@@ -40,7 +41,8 @@ def summarize_carplay_evidence(events):
     return {**counts, 'gnss_fix_verified': False,
             'location_delivery_to_iphone_verified': False,
             'steering_angle_delivery_verified': False,
-            'note': 'Request markers alone do not prove location delivery. Zero markers do not prove GPS is unsupported or CarPlay inactive. Vendor-library capture coverage is unverified.'}
+            'legacy_gps_marker_semantics_verified': False,
+            'note': 'Legacy GPS-labelled counters are not validated GNSS requests: archived MCU type14 controls navigation audio. Zero markers do not prove GPS is unsupported. These counters do not prove location delivery. Vendor-library capture coverage is unverified.'}
 
 
 def analyze(text):

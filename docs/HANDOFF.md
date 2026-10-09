@@ -1,5 +1,17 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r31:** [iAP2 위치 module 수동 관찰](id6-r31-carplay-location-probes.md).
+> lylinkapp의 iAP logger는 no-op,info출력 disabled. 전역로그 활성화 대신 libiap 위치handler 계측.
+> 진단시작/종료 gate, 요청ID·mask/rate만1024records/process/session,새 iap2-location.bin export.
+> 좌표/인증bytes 수집·전송 안 함. 위치 전달/열 개선/CAN0%/조도 전환 모두 미해결.
+> 새27시험+기존379시험, 실제 IMG검증은 releases/id6-v5-r31/verification.json 참조.
+> UI3+3/차량선택/화면끄기/밝기 유지. main 변경/자동flash 없음.
+
+> **2026-10-09 CarPlay 조사 정정:** [주행 로그 및 안내음 명령](carplay-can-followup-2026-10-09.md).
+> 실기 CarPlay 연결/1920x720영상 및 속도/RPM 변화 확인. 좌표/타각 전달은 미검증.
+> 이전 GPS START/type14=GNSS요청 해석은 폐기: 보관 MCU 실제 실행에서 내비 AUX음성 제어.
+> 4개 새 regression 시험. 강제GPS명령/새IMG 없음. r30 기기 수집 기능 유지.
+
 > **2026-10-09 r30:** [MCU 응답 변환 및 앱 요약 수집](id6-r30-can-response-and-summary.md).
 > 보관 MCU 내부 E0/01→DE10/04/00, E0/00→DE10/04/01 실행 시험 확인.
 > 설정에서 시작/종료하는 수집에 can-update-summary.txt 추가. 요청/WIRE/RX/승인/거절/손실 집계.

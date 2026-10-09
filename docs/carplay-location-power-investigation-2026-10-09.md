@@ -1,5 +1,10 @@
 # CarPlay 위치 입력 / 아이폰 발열 조사 — 2026-10-09
 
+> **정정:** 아래 GPS START/STOP와 type0x14를 GNSS 요청이라고 해석한 부분은 폐기한다.
+> 보관 MCU 실행 결과 type14는 AUX/비AUX 내비 안내음 제어였다.
+> 문자열만으로 GPS 요청이라고 판단한 것은 오류였다.
+> 최신 근거: carplay-can-followup-2026-10-09.md. 아래는 정정 전 조사 이력이다.
+
 ## 범위와 결론
 
 사용 환경: iPhone Air, 무선 CarPlay + 무선 충전, 카카오내비 또는 티맵,

@@ -193,6 +193,12 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             im.convert('RGB').save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.jpg',quality=94,subsampling=0,optimize=True)
     (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True,diagnostic_events=True))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
+    if b'ID6-R31-LOCATION-METADATA-1' in helper.read_bytes():
+        from mods.carplay_location_trace import apply as trace_location
+        pristine=Path('build/base_ota/lib/libiap.so').read_bytes()
+        assert (dest/'lib/libiap.so').read_bytes()==pristine
+        traced,_=trace_location(pristine)
+        (dest/'lib/libiap.so').write_bytes(traced)
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
     coverage=[]
     for path in sorted(ui.glob('*.ftu')):

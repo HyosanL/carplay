@@ -15,7 +15,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -27,6 +27,7 @@ static int (*p_open)(const char *,int,...),(*p_close)(int);
 static ssize_t (*p_read)(int,void *,size_t),(*p_write)(int,const void *,size_t);
 static int (*p_mkdir)(const char *,mode_t),(*p_rename)(const char *,const char *);
 static int (*p_sync)(int);
+static int (*p_unlink)(const char *);
 static int (*p_system)(const char *);
 static void *(*p_malloc)(size_t);
 static void (*p_free)(void *);
@@ -96,6 +97,7 @@ static int init(resolver r) {
     p_clock_gettime=(void *)r(0,"clock_gettime");
     LOAD(p_create,"pthread_create");LOAD(p_detach,"pthread_detach");LOAD(p_sleep,"usleep");
     p_sync=(void *)r(0,"fsync");
+    p_unlink=(void *)r(0,"unlink");
     p_malloc=(void *)r(0,"malloc");p_free=(void *)r(0,"free");
     p_raise=(void *)r(0,"raise");
     brightness_instance=(void *)r(0,"_ZN16BrightnessHelper11getInstanceEv");
@@ -126,6 +128,16 @@ static int write_file(const char *path,const void *data,size_t size) {
     int ok=n==size;if(p_sync&&p_sync(fd)!=0)ok=0;if(p_close(fd)!=0)ok=0;return ok;
 }
 static void note(const char *message) {status=message;write_file("/tmp/id6-native.status",message,length(message));}
+static unsigned location_session;
+static void location_stop(void){if(p_unlink)p_unlink("/tmp/id6-link.capture");}
+static void location_start(void){
+    location_stop();
+    uint32_t token=(uint32_t)started_monotonic+(++location_session)*1000003u;
+    const char *message="location capture unavailable: unlink or file initialization failed\n";
+    if(p_unlink&&write_file("/tmp/id6-location.bin","",0)&&write_file("/tmp/id6-link.capture",&token,4))
+        message="location metadata capture enabled; max1024 records/process/session,16KiB; no coordinates; requires r31 libiap probes\n";
+    write_file("/tmp/id6-location.status",message,length(message));
+}
 static void event(const char *kind,const char *text) {
     if(!capturing||!p_snprintf)return;
     if(__sync_lock_test_and_set(&event_busy,1)){__sync_fetch_and_add(&event_dropped,1);return;}
@@ -301,6 +313,8 @@ static int export_volume(const char *mount) {
                 append(path,sizeof(path),dir,name);copy_file(src,path,4096);}}
         p_closedir(d);}}
     append(path,sizeof(path),dir,"/id6-events.log");copy_file("/tmp/id6-events.log",path,4194304);
+    append(path,sizeof(path),dir,"/iap2-location.bin");copy_file("/tmp/id6-location.bin",path,65536);
+    append(path,sizeof(path),dir,"/iap2-location-status.txt");copy_file("/tmp/id6-location.status",path,4096);
     append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
     if(p_snprintf&&!__sync_lock_test_and_set(&can_summary_busy,1)){
         char summary[1800];int n=p_snprintf(summary,sizeof(summary),
@@ -362,12 +376,13 @@ static void *worker(void *unused) {
             if(path[0])append(firmware_last,sizeof(firmware_last),path,"");__sync_lock_release(&firmware_busy);if(path[0])inspect_firmware(path);}
         if(capturing&&brightness_instance&&get_brightness&&p_snprintf){void *b=brightness_instance();
             if(b){int value=get_brightness(b);if(value!=previous_brightness){char text[100];p_snprintf(text,sizeof(text),"SDK brightness=%d blank_overlay=%d",value,blank);event("DISPLAY_READBACK",text);previous_brightness=value;}}}
-        if(capturing&&!capture_time_remaining()){event("STOP","600 second monotonic timeout or clock failure");capturing=0;note("native stopped: monotonic time limit/clock failure");requested=1;}
+        if(capturing&&!capture_time_remaining()){event("STOP","600 second monotonic timeout or clock failure");capturing=0;location_stop();note("native stopped: monotonic time limit/clock failure");requested=1;}
         if(capturing){FILE *f=f_open("/tmp/id6-rx.log","rb");if(f){
             if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","RX size limit");capturing=0;note("native stopped: size limit");requested=1;}
             f_close(f);}}
         if(capturing){FILE *f=f_open("/tmp/id6-events.log","rb");if(f){
             if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","event size limit");capturing=0;note("native stopped: event size limit");requested=1;}f_close(f);}}
+        if(!capturing)location_stop();
         if(__sync_lock_test_and_set(&requested,0))export_logs();
         if(!capturing&&!requested)break;
         p_sleep(1000000);
@@ -391,8 +406,8 @@ static int diagnostics(int action) {
         p_rename("/tmp/id6-events.log","/tmp/id6-events.previous.log");event_dropped=0;event_truncated=0;packet_sequence=0;event_sequence=0;firmware_last[0]=0;firmware_pending[0]=0;
         if(!write_file("/tmp/id6-events.log","",0)){note("ERROR: native event file not writable");return 0;}
         if(!write_file("/tmp/id6-rx.log","",0)){note("ERROR: native RX file not writable");return 0;}
-        started=p_time(0);started_monotonic=clock_start.tv_sec;capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; monotonic 600 second limit");note("native recording; 600 monotonic seconds; RX/events each 4 MiB; stop/export button ends recording");
-    }else{event("STOP","diagnostic stop/export requested");capturing=0;note("native stopped by diagnostic action 2; latest bounded snapshot");}
+        started=p_time(0);started_monotonic=clock_start.tv_sec;location_start();capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; monotonic 600 second limit");note("native recording; 600 monotonic seconds; RX/events each 4 MiB; stop/export button ends recording");
+    }else{event("STOP","diagnostic stop/export requested");capturing=0;location_stop();note("native stopped by diagnostic action 2; latest bounded snapshot");}
     requested=1;
     schedule();
     return 1;
