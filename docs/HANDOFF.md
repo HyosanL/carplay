@@ -1,5 +1,17 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r28:** [진단 확대 및 최대 밝기 확인](id6-r28-diagnostics-and-brightness.md).
+> 실기 수집 경로는 설정 버튼이다. 2580 실패 보고 유지; 과거 STATUS의2582는 고정 문구.
+> RX/TX, UART write 결과, CAN 파일 검사 분기·헤더/길이/체크섬,
+> 업데이트 timer/상태, 밝기·야간모드 요청/SDK 변화를 bounded events로 추가 수집.
+> 600초, RX/events 각4MiB, 현재/직전 세션만. 앱에 안 오는 원시 차량 CAN은 수집 불가.
+> UI60+40=SDK100이므로 상한 유지. 초과 지원 근거 없음. 하드웨어 휘도 실측 아님.
+> 371시험/Ubuntu ARM/C mock, Linux kernel/full-tree, 최종2,145파일 해시 검증.
+> IMG20,398,652bytes, 제한 대비290,816bytes 여유. 실기 계측 확인은 별도.
+> CAN0%/조도 즉시 전환 해결 주장 금지. 원본28차종/저장·재부팅/홈3+3 유지.
+> releases/id6-v5-r28/verification.json 및 manifest 확인; raw 로그 GitHub 업로드 금지.
+> codex/id6-r28-release-20261009 또는 id6-v5-r28에서 재개. main 변경/자동 flash 없음.
+
 > **2026-10-09 r27:** [차량 저장/재부팅 및 실기 RX 분석](id6-r27-save-reboot-and-log-review.md).
 > 차량 선택 아래 저장 및 재부팅 버튼. 저장·fsync 성공 시에만 순정 reboot 요청.
 > 재부팅 함수는 mock으로 검증, 실기 확인 별도. 원본 28차종/색상 제거 유지.

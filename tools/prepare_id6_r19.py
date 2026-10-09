@@ -33,7 +33,7 @@ def button(wid,caption,text,x,y,w=290,h=50):
 
 def prepare(source,dest,out,originals,helper,*,preview_only=False):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
-    if not preview_only and b'ID6-R27-SAVE-REBOOT-1' not in helper.read_bytes():
+    if not preview_only and b'ID6-R28-EVENT-TRACE-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
     shutil.copytree(source,dest);ui=dest/'ui';(ui/'id6/r19').mkdir(parents=True,exist_ok=True)
     resources=apply(dest,originals,Path('assets/id6-r17-generated'),card_width=420)
@@ -191,7 +191,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         for selected in (False,True):
             im=row((320,50),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,48)),(5,0))
             im.convert('RGB').save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.jpg',quality=94,subsampling=0,optimize=True)
-    (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True))
+    (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True,diagnostic_events=True))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
     coverage=[]
@@ -207,10 +207,12 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
             coverage.append(dict(layout=path.name,panel=panel,file=name))
     # Remove obsolete third-page preview if inherited; fresh output never has it.
     from html import escape
-    html='<!doctype html><meta charset="utf-8"><title>ID6 r27</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r27 / 28-model OEM vehicle selection</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
+    html='<!doctype html><meta charset="utf-8"><title>ID6 r28</title><style>body{background:#080c10;color:white;font:18px sans-serif;margin:24px}img{width:100%;max-width:1920px}section{margin:30px 0}</style><h1>ID6 r28 / expanded diagnostics, OEM vehicle selection</h1><p>실제 FTU/리소스 정적 렌더. 실기 동작 확인은 별도입니다.</p>'
     for p in sorted(out.glob('*.png')):html+=f'<section><h2>{escape(p.name)}</h2><img src="{escape(p.name)}"></section>'
     (out/'gallery.html').write_text(html,encoding='utf8')
-    manifest=dict(revision='r27-UI-DRAFT' if preview_only else 'r27-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+    manifest=dict(revision='r28-UI-DRAFT' if preview_only else 'r28-device-candidate',home_indices=INDICES,home_layout='3+3',vehicles=vehicles,
+                   diagnostics='native button start/stop; pre-filter RX, TX requests, app messages, CAN branches/header/checksum, timer/state/display trace; 600s; RX/events each4MiB',
+                   brightness_max='UI60 +40 = SDK100; maximum unchanged; no verified higher supported range',
                   runtime_color_enabled=False,vehicle_color_mode='immutable OEM artwork',
                   resources=resources,arrows=arrow_sources,coverage=coverage,device_tested=False,ambient_fix=False,card_top=TOP,card_horizon_line=False,card_size=[CW,CH],
                   background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 94, chroma subsampling 0, restart rows 1; source PNG audit retained',

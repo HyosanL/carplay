@@ -17,7 +17,8 @@ fsync 성공 후 system("reboot")를 호출한다. 순정 RebootButton의 callba
 개인·기기 정보가 있을 수 있는 mounts/version/raw log는 GitHub에 올리지 않는다.
 다음은 식별정보를 포함하지 않는 집계/판독 결과다.
 
-- native STATUS는 2582 수동 종료를 나타냄. USB export 실제 파일이 존재한다.
+- native STATUS의 2582는 공통 종료 action의 고정 문구다. 사용자 확인에 따라
+  실제 수집은 설정의 진단 로그 시작 버튼으로 수행됐다. USB export 파일 존재 확인.
 - RX 본문 153bytes / 이전 RX 2,862bytes. 합쳐서 59줄, 60개 완전한 프레임.
 - 전체 시각 범위 24초. D0 56개, DE 4개. 모든 프레임이 2의 보수 체크섬으로 검증됨.
 - D0의 반복 payload 형식은 43/5C/03 및 값10~14. 의미는 아직 확정하지 않는다.

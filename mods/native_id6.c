@@ -11,10 +11,11 @@
 #include <pthread.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -33,6 +34,17 @@ static int (*p_raise)(int);
 static int (*p_create)(pthread_t *,const pthread_attr_t *,void *(*)(void *),void *);
 static int (*p_detach)(pthread_t),(*p_sleep)(useconds_t);
 static time_t (*p_time)(time_t *);
+static int (*p_snprintf)(char *,size_t,const char *,...);
+static int (*p_vsnprintf)(char *,size_t,const char *,void *);
+static volatile int event_busy;
+static unsigned event_dropped,event_truncated;
+static unsigned packet_sequence,event_sequence;
+static char firmware_pending[512],firmware_last[512];
+static volatile int firmware_busy;
+static DIR *(*p_opendir)(const char *);
+static struct dirent *(*p_readdir)(DIR *);
+static int (*p_closedir)(DIR *);
+static int *(*p_errno)(void);
 static void *(*brightness_instance)(void);
 static int (*get_brightness)(void *);
 static void (*set_brightness)(void *,int),(*visible)(void *,int);
@@ -98,6 +110,9 @@ static int init(resolver r) {
     ui_instance=(void *)r(0,"_ZN13EasyUIContext11getInstanceEv");
     open_activity=(void *)r(0,"_ZN13EasyUIContext12openActivityEPKcP6Intent");
     p_system=(void *)r(0,"system");
+    p_snprintf=(void *)r(0,"snprintf");p_vsnprintf=(void *)r(0,"vsnprintf");
+    p_opendir=(void *)r(0,"opendir");p_readdir=(void *)r(0,"readdir");p_closedir=(void *)r(0,"closedir");
+    p_errno=(void *)r(0,"__errno_location");
 #undef LOAD
     resolve=r;return 1;
 }
@@ -108,6 +123,76 @@ static int write_file(const char *path,const void *data,size_t size) {
     int ok=n==size;if(p_sync&&p_sync(fd)!=0)ok=0;if(p_close(fd)!=0)ok=0;return ok;
 }
 static void note(const char *message) {status=message;write_file("/tmp/id6-native.status",message,length(message));}
+static void event(const char *kind,const char *text) {
+    if(!capturing||!p_snprintf)return;
+    if(__sync_lock_test_and_set(&event_busy,1)){__sync_fetch_and_add(&event_dropped,1);return;}
+    char line[1400];int n=p_snprintf(line,sizeof(line),"[%lu] %s seq=%u %s\n",(unsigned long)p_time(0),kind,++event_sequence,text);
+    if(n>0){if((size_t)n>=sizeof(line)){n=sizeof(line)-1;event_truncated++;}
+        FILE *f=f_open("/tmp/id6-events.log","ab");
+        if(f){if(f_seek(f,0,SEEK_END)==0){long size=f_tell(f);
+            if(size>=0&&(size_t)size+(size_t)n<=4194304){if(f_write(line,1,n,f)!=(size_t)n)event_dropped++;}
+            else event_dropped++;}else event_dropped++;f_close(f);}else event_dropped++;}
+    __sync_lock_release(&event_busy);
+}
+static int trace(unsigned action,const uintptr_t *a) {
+    if(!capturing||!a||!p_snprintf)return 0;
+    char text[1200];
+    if(action==23){if(!p_vsnprintf||!a[2])return 0;
+        int n=p_vsnprintf(text,sizeof(text),(const char *)a[2],(void *)a[3]);
+        if(n<0)return 0;if((size_t)n>=sizeof(text))event_truncated++;
+        event("APP",text);return 1;
+    }
+    if(action==24||action==25){
+        unsigned channel=(unsigned)a[0],type=action==24?(unsigned)a[1]:0;
+        const unsigned char *data=(void *)a[action==24?2:1];size_t size=a[action==24?3:2];
+        unsigned id=__sync_add_and_fetch(&packet_sequence,1);
+        int n=p_snprintf(text,sizeof(text),"channel=%u type=%u bytes=%lu packet=%u",channel,type,(unsigned long)size,id);
+        event(action==24?"TX_BEGIN":"RX_BEGIN",text);
+        if(!data||size>4096){event("FRAME_SKIP","null buffer or bytes > 4096");return 0;}
+        /* Full packet in indexed chunks, not a silently truncated hex string. */
+        for(size_t pos=0;pos<size;){size_t end=pos+128;if(end>size)end=size;
+            n=p_snprintf(text,sizeof(text),"channel=%u packet=%u offset=%lu ",channel,id,(unsigned long)pos);
+            for(;pos<end;pos++){const char hex[]="0123456789ABCDEF";text[n++]=hex[data[pos]>>4];text[n++]=hex[data[pos]&15];text[n++]=' ';}
+            text[n]=0;event(action==24?"TX_DATA":"RX_DATA",text);}
+        return 1;
+    }
+    if(action==26){unsigned code=a[0];const uintptr_t *args=a+2;
+        if(code==11){const char *key=(const char *)args[1];if(!key)return 0;
+            if(!prefix(key,"mcu_")&&!prefix(key,"can_")&&!prefix(key,"update"))return 0;
+            p_snprintf(text,sizeof(text),"translation_key=%.900s",key);event("UPDATE_UI_STATE",text);return 1;}
+        if(code==8||code==9){const char *path=(const char *)args[0];if(!path)return 0;
+            size_t size=length(path);if(size<4)return 0;
+            if(!equal(path+size-4,".mce")&&!equal(path+size-4,".bin"))return 0;
+            p_snprintf(text,sizeof(text),"operation=%s path=%.900s",code==8?"fopen":"access",path);
+            event("FIRMWARE_FILE_REQUEST",text);
+            if(equal(path+size-4,".mce")&&size<sizeof(firmware_pending)&&!__sync_lock_test_and_set(&firmware_busy,1)){
+                if(!equal(path,firmware_last))append(firmware_pending,sizeof(firmware_pending),path,"");
+                __sync_lock_release(&firmware_busy);}
+            return 1;}
+        p_snprintf(text,sizeof(text),"operation=%u arg0=%lu arg1=%lu",code,(unsigned long)args[0],(unsigned long)args[1]);
+        event(code==10||code==12?"TIMER_REQUEST":"DISPLAY_REQUEST",text);return 1;
+    }
+    if(action==27){int error=p_errno?*p_errno():0;p_snprintf(text,sizeof(text),"site=%08lx flags=%08lx r0=%08lx r1=%08lx r2=%08lx r3=%08lx r4=%08lx r5=%08lx r6=%08lx r7=%08lx r8=%08lx r9=%08lx r10=%08lx r11=%08lx r12=%08lx errno=%d",
+        (unsigned long)a[0],(unsigned long)a[1],(unsigned long)a[4],(unsigned long)a[5],(unsigned long)a[6],(unsigned long)a[7],(unsigned long)a[8],(unsigned long)a[9],(unsigned long)a[10],(unsigned long)a[11],(unsigned long)a[12],(unsigned long)a[13],(unsigned long)a[14],(unsigned long)a[15],(unsigned long)a[16],error);event(a[0]<0x120000?"UART_BRANCH":"UPDATE_BRANCH",text);return 1;}
+    if(action==28){if(a[1]>13)return 0;p_snprintf(text,sizeof(text),"settings timer_id=%lu",(unsigned long)a[1]);event("TIMER_FIRE",text);return 1;}
+    return 0;
+}
+static uint32_t little32(const unsigned char *p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
+static void inspect_firmware(const char *path){
+    if(!capturing||!p_snprintf)return;
+    FILE *f=f_open(path,"rb");char text[1200];
+    if(!f){p_snprintf(text,sizeof(text),"path=%.900s readable=0",path);event("FIRMWARE_SNAPSHOT",text);return;}
+    unsigned char header[128]={0},buf[4096];size_t count=f_read(header,1,128,f),payload=0;uint32_t sum=0;
+    if(count==128){size_t n;while(payload<8388608&&(n=f_read(buf,1,sizeof(buf),f))){for(size_t i=0;i<n;i++)sum+=buf[i];payload+=n;}
+        int complete=f_read(buf,1,1,f)==0;
+        p_snprintf(text,sizeof(text),"path=%.750s header_bytes=%lu payload_bytes=%lu complete=%d declared=%u expected_sum=%08x actual_sum=%08x size_match=%d sum_match=%d",
+            path,(unsigned long)count,(unsigned long)payload,complete,little32(header+8),little32(header+0x74),sum,complete&&little32(header+8)==payload,complete&&little32(header+0x74)==sum);
+        event("FIRMWARE_SNAPSHOT",text);
+    }else{p_snprintf(text,sizeof(text),"path=%.900s short_header_bytes=%lu",path,(unsigned long)count);event("FIRMWARE_SNAPSHOT",text);}
+    f_close(f);
+    int n=p_snprintf(text,sizeof(text),"128-byte header: ");const char hex[]="0123456789ABCDEF";
+    for(size_t i=0;i<count;i++){text[n++]=hex[header[i]>>4];text[n++]=hex[header[i]&15];text[n++]=' ';}text[n]=0;event("FIRMWARE_HEADER",text);
+}
 static int copy_file(const char *src,const char *dst,size_t maximum) {
     /* Only fixed /tmp/proc sources. Destinations reject symlinks. */
     FILE *in=f_open(src,"rb");if(!in)return 0;
@@ -148,6 +233,19 @@ static int export_volume(const char *mount) {
     append(path,sizeof(path),dir,"/version.txt");copy_file("/proc/version",path,4096);
     append(path,sizeof(path),dir,"/helper-load.txt");copy_file("/tmp/id6-native-load.status",path,4096);
     append(path,sizeof(path),dir,"/native-status.txt");copy_file("/tmp/id6-native.status",path,4096);
+    append(path,sizeof(path),dir,"/export-status.txt");copy_file("/tmp/id6-native-export.status",path,4096);
+    if(p_opendir&&p_readdir&&p_closedir){DIR *d=p_opendir("/sys/class/backlight");if(d){struct dirent *entry;
+        while((entry=p_readdir(d))){if(entry->d_name[0]=='.')continue;
+            const char *attrs[]={"brightness","actual_brightness","max_brightness","bl_power"};
+            for(unsigned i=0;i<4;i++){char src[640],name[640];
+                if(!append(src,sizeof(src),"/sys/class/backlight/",entry->d_name)||!append(src,sizeof(src),src,"/")||!append(src,sizeof(src),src,attrs[i]))continue;
+                if(!append(name,sizeof(name),"/backlight-",entry->d_name)||!append(name,sizeof(name),name,"-")||!append(name,sizeof(name),name,attrs[i])||!append(name,sizeof(name),name,".txt"))continue;
+                append(path,sizeof(path),dir,name);copy_file(src,path,4096);}}
+        p_closedir(d);}}
+    append(path,sizeof(path),dir,"/id6-events.log");copy_file("/tmp/id6-events.log",path,4194304);
+    append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
+    if(p_snprintf){char counters[512];int n=p_snprintf(counters,sizeof(counters),"session_start_epoch=%lu\nevent_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX 4MiB; events 4MiB; one previous session\nRX entry before channel filter; TX protocol requests; APP messages; display requests and SDK readback\nNot raw vehicle CAN; not photometric measurement.\n",(unsigned long)started,event_dropped,event_truncated);
+        append(path,sizeof(path),dir,"/coverage.txt");if(n>0&&(size_t)n<sizeof(counters))write_file(path,counters,n);}
     append(path,sizeof(path),dir,"/id6-rx.log");
     if(!copy_file("/tmp/id6-rx.log",path,4194304)){
         /* A stop/export without a start still leaves a useful snapshot. */
@@ -180,11 +278,18 @@ static void export_logs(void) {
 static void schedule(void);
 static void *worker(void *unused) {
     (void)unused;
+    int previous_brightness=-1;
     for(;;){
-        if(capturing&&p_time(0)-started>=600){capturing=0;note("native stopped: 600 second timeout");requested=1;}
+        if(capturing&&!__sync_lock_test_and_set(&firmware_busy,1)){char path[512];append(path,sizeof(path),firmware_pending,"");firmware_pending[0]=0;
+            if(path[0])append(firmware_last,sizeof(firmware_last),path,"");__sync_lock_release(&firmware_busy);if(path[0])inspect_firmware(path);}
+        if(capturing&&brightness_instance&&get_brightness&&p_snprintf){void *b=brightness_instance();
+            if(b){int value=get_brightness(b);if(value!=previous_brightness){char text[100];p_snprintf(text,sizeof(text),"SDK brightness=%d blank_overlay=%d",value,blank);event("DISPLAY_READBACK",text);previous_brightness=value;}}}
+        if(capturing&&p_time(0)-started>=600){event("STOP","600 second timeout");capturing=0;note("native stopped: 600 second timeout");requested=1;}
         if(capturing){FILE *f=f_open("/tmp/id6-rx.log","rb");if(f){
-            if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){capturing=0;note("native stopped: size limit");requested=1;}
+            if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","RX size limit");capturing=0;note("native stopped: size limit");requested=1;}
             f_close(f);}}
+        if(capturing){FILE *f=f_open("/tmp/id6-events.log","rb");if(f){
+            if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","event size limit");capturing=0;note("native stopped: event size limit");requested=1;}f_close(f);}}
         if(__sync_lock_test_and_set(&requested,0))export_logs();
         if(!capturing&&!requested)break;
         p_sleep(1000000);
@@ -201,10 +306,13 @@ static void schedule(void) {
     }
 }
 static int diagnostics(int action) {
+    if(action==1&&(!p_snprintf||!p_vsnprintf)){note("ERROR: diagnostic formatting functions unavailable");return 0;}
     if(action==1){capturing=0;p_rename("/tmp/id6-rx.log","/tmp/id6-rx.previous.log");
+        p_rename("/tmp/id6-events.log","/tmp/id6-events.previous.log");event_dropped=0;event_truncated=0;packet_sequence=0;event_sequence=0;firmware_last[0]=0;firmware_pending[0]=0;
+        if(!write_file("/tmp/id6-events.log","",0)){note("ERROR: native event file not writable");return 0;}
         if(!write_file("/tmp/id6-rx.log","",0)){note("ERROR: native RX file not writable");return 0;}
-        started=p_time(0);capturing=1;note("native recording; 600 seconds / 4 MiB; 2582 stops and exports");
-    }else{capturing=0;note("native stopped by 2582; latest bounded snapshot");}
+        started=p_time(0);capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; r28 event trace");note("native recording; 600 seconds; RX/events each 4 MiB; stop/export button ends recording");
+    }else{event("STOP","diagnostic stop/export requested");capturing=0;note("native stopped by diagnostic action 2; latest bounded snapshot");}
     requested=1;
     schedule();
     return 1;
@@ -268,10 +376,12 @@ static const char *vehicle_layout(const char *original) {
 __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
+    if(action>=23&&action<=28){int *error=p_errno?p_errno():0;int before=error?*error:0;
+        int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
     if(action==1||action==2){int ok=diagnostics((int)action);
         if(activity&&find_control&&set_text){void *label=find_control(activity,800031);
-            if(label)set_text(label,ok?(action==1?"진단 수집 시작 / 최대 10분·4MiB":"수집 종료 / USB 내보내기 요청됨"):"진단 시작 실패 / 저장 상태를 확인하세요.");}
+            if(label)set_text(label,ok?(action==1?"진단 수집 시작 / 최대 10분·RX 및 사건 각 4MiB":"수집 종료 / USB 내보내기 요청됨"):"진단 시작 실패 / 저장 상태를 확인하세요.");}
         return ok;}
     if(action==3)return capturing&&p_time(0)-started<600;
     if(action==14){chooser_ready=0;return 1;}
@@ -314,6 +424,7 @@ int id6_native(unsigned action,void *activity,resolver r) {
          * opaque black overlay blanks pixels; level 1 avoids driver zero/off
          * semantics that are not documented by this firmware SDK. */
         saved_brightness=value;visible(window,1);set_brightness(b,1);blank=1;
+        event("SCREEN_BLANK","overlay enabled; SDK brightness requested=1; no suspend");
         note("native screen blank: app alive; no suspend/screenOff call");return 1;
     }
     if(action==5){
@@ -321,6 +432,7 @@ int id6_native(unsigned action,void *activity,resolver r) {
         if(!blank)return 1;void *window=find_control(activity,800016);if(!window)return 0;
         void *b=brightness_instance();if(!b)return 0;
         set_brightness(b,saved_brightness);visible(window,0);blank=0;
+        event("SCREEN_WAKE","overlay disabled; saved SDK brightness requested");
         note("native screen wake: saved brightness restored");return 1;
     }
     return 0;
