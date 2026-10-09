@@ -5,7 +5,7 @@ from zkfw import ftu
 from mods.id6_theme import walk
 from mods.id6_vehicle_catalog import MODELS
 
-trees=[tree for r in range(21,27) for tree in Path('build').glob(f'id6-r{r}-*/candidate-tree')]
+trees=[tree for r in range(21,28) for tree in Path('build').glob(f'id6-r{r}-*/candidate-tree')]
 pytestmark=pytest.mark.skipif(not trees,reason='Local OEM candidate unavailable')
 
 def test_vehicle_tiles_travel_with_native_slide_items():
@@ -14,7 +14,7 @@ def test_vehicle_tiles_travel_with_native_slide_items():
         nodes=list(walk(ftu.decode(path).data))
         assert not any(n.get('id')==800040 for n in nodes)
         slide=next(n for n in nodes if n.get('id')==30001)
-        if tree.parent.name.startswith('id6-r26-'):assert not path.stem.endswith('-color')
+        if tree.parent.name.startswith(('id6-r26-','id6-r27-')):assert not path.stem.endswith('-color')
         if path.stem.endswith('-color'):
             assert slide['items'][0]['picTab']=={'pic0':'/tmp/id6-color-n.png','pic1':'/tmp/id6-color-s.png'}
             continue
@@ -30,7 +30,7 @@ def test_settings_buttons_belong_to_system_controls_and_precede_modals():
         system=next(n for n in walk(data) if n.get('caption')=='CameraWnd')
         keys=list(system)
         is_color=(tree/'ui/id6/r24').is_dir()
-        if (tree/'ui/id6/r25').is_dir() or tree.parent.name.startswith('id6-r26-'):
+        if (tree/'ui/id6/r25').is_dir() or tree.parent.name.startswith(('id6-r26-','id6-r27-')):
             assert not any(n.get('id')==800023 or n.get('caption')=='ID6ColorChoose' for n in walk(data))
         entries=((800020,40,276),(800023,342,276),(800021,644,276),(800022,946,276)) if is_color else ((800020,40,276),(800021,342,276),(800022,644,578))
         for wid,x,w in entries:
@@ -43,10 +43,16 @@ def test_settings_buttons_belong_to_system_controls_and_precede_modals():
 
 def test_color_palette_belongs_below_vehicle_list_and_is_visible():
     tree=max(trees,key=lambda p:p.parent.name)
-    if tree.parent.name.startswith('id6-r26-'):
+    if tree.parent.name.startswith(('id6-r26-','id6-r27-')):
         for path in (tree/'ui').glob('bg*.ftu'):
             nodes=list(walk(ftu.decode(path).data))
             assert not any(n.get('id') in (*range(800060,800070),800072,800073,800023) for n in nodes)
+            if tree.parent.name.startswith('id6-r27-'):
+                container=next(n for n in nodes if n.get('caption')=='BBgWindow')
+                button=container['button__800080'];assert button['visible'] and button['touchable']
+                scale=ftu.decode(path).data['position']['width']/1920
+                assert button['text']=='저장 및 재부팅'
+                assert button['position']['top']==round(565*scale)
         assert not list(tree.rglob('paint-*.mask'))
         assert b'id6-color' not in (tree/'lib/libid6native.so').read_bytes()
         return

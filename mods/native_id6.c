@@ -1,5 +1,6 @@
 /* Freestanding ARM helper: no DT_NEEDED, libc/SDK supplied by dlsym.
- * Never suspend/reboot, flash, or run USB scripts. Native fallback keeps ONE
+ * Never suspend, flash, or run USB scripts. Reboot only on explicit action 22
+ * after vehicle save/fsync, using the stock non-forced command. Keeps ONE
  * bounded export, while historical completed exports are left untouched.
  */
 #include <stdint.h>
@@ -13,7 +14,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R26-OEM-ONLY-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -25,6 +26,7 @@ static int (*p_open)(const char *,int,...),(*p_close)(int);
 static ssize_t (*p_read)(int,void *,size_t),(*p_write)(int,const void *,size_t);
 static int (*p_mkdir)(const char *,mode_t),(*p_rename)(const char *,const char *);
 static int (*p_sync)(int);
+static int (*p_system)(const char *);
 static void *(*p_malloc)(size_t);
 static void (*p_free)(void *);
 static int (*p_raise)(int);
@@ -95,6 +97,7 @@ static int init(resolver r) {
     turn_prev=(void *)r(0,"_ZN13ZKSlideWindow14turnToPrevPageEb");
     ui_instance=(void *)r(0,"_ZN13EasyUIContext11getInstanceEv");
     open_activity=(void *)r(0,"_ZN13EasyUIContext12openActivityEPKcP6Intent");
+    p_system=(void *)r(0,"system");
 #undef LOAD
     resolve=r;return 1;
 }
@@ -272,6 +275,17 @@ int id6_native(unsigned action,void *activity,resolver r) {
         return ok;}
     if(action==3)return capturing&&p_time(0)-started<600;
     if(action==14){chooser_ready=0;return 1;}
+    if(action==22){
+        if(!activity||!chooser_ready||!p_system)return 0;
+        load_vehicle();
+        if(!select_vehicle((unsigned)vehicle,activity))return 0;
+        if(find_control&&set_text){void *label=find_control(activity,800030);
+            if(label)set_text(label,"차량 선택 저장 완료 — 기기를 재부팅합니다.");}
+        int ok=p_system("reboot")==0;
+        if(!ok&&find_control&&set_text){void *label=find_control(activity,800030);
+            if(label)set_text(label,"차량 선택은 저장됐지만 재부팅 요청에 실패했습니다.");}
+        return ok;
+    }
     if(action==13){load_vehicle();
         if(find_control&&set_checked){void *group=find_control(activity,94002);
             if(group)set_checked(group,22100+vehicle);

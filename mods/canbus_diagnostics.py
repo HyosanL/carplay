@@ -94,7 +94,11 @@ def rx_bytes(text: str) -> bytes:
 
 
 def analyze_rx(data: bytes) -> dict:
-    frames = decode(data)
+    # MCE-emulated TX uses additive checksum; observed native device RX uses
+    # two's complement. Select the evidenced convention; emulator stays intact.
+    additive=decode(data);complement=decode(data,checksum='twos-complement')
+    mode='twos-complement' if len(complement)>len(additive) else 'additive'
+    frames=complement if mode=='twos-complement' else additive
     events = []
     for frame in frames:
         p = frame.payload
@@ -110,7 +114,7 @@ def analyze_rx(data: bytes) -> dict:
             events.append(dict(event="other_can_update_reply", payload=p.hex(" ")))
     night=[dict(value=f.payload[0],raw=f.payload.hex(' ')) for f in frames if f.type==0x8D and f.payload]
     histogram={f'0x{t:02x}':sum(f.type==t for f in frames) for t in sorted({f.type for f in frames})}
-    return dict(valid_frames=len(frames), can_events=events, daynight_events=night, frame_types=histogram,
+    return dict(valid_frames=len(frames), checksum_mode=mode, can_events=events, daynight_events=night, frame_types=histogram,
                 note="No acceptance/refusal observed is inconclusive: capture may be incomplete, "
                      "logging may be unavailable, or the device may not have replied. "
                      "An acceptance reply alone does not prove a completed flash.")

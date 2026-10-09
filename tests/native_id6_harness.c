@@ -8,6 +8,8 @@
 static const char *root;
 static int level=63,shown,page,slide_shown=1;
 static int model_panel_shown;
+static int reboot_requests,reboot_result;
+static int test_system(const char *command){assert(!strcmp(command,"reboot"));reboot_requests++;return reboot_result;}
 static char picture[128],message[256];
 static void mapped(char *out,const char *path) {snprintf(out,2048,"%s%s",root,path);}
 static FILE *test_fopen(const char *path,const char *mode) {char p[2048];mapped(p,path);return fopen(p,mode);}
@@ -37,6 +39,7 @@ static void *lookup(void *h,const char *name) {
     if(!strcmp(name,"open"))return test_open;
     if(!strcmp(name,"mkdir"))return test_mkdir;
     if(!strcmp(name,"rename"))return test_rename;
+    if(!strcmp(name,"system"))return test_system;
     if(!strcmp(name,"_ZN16BrightnessHelper11getInstanceEv"))return instance;
     if(!strcmp(name,"_ZNK16BrightnessHelper13getBrightnessEv"))return brightness;
     if(!strcmp(name,"_ZN16BrightnessHelper13setBrightnessEi"))return setlevel;
@@ -65,6 +68,7 @@ int main(int argc,char **argv) {
     assert(!id6_native(31,(void *)2,lookup));
     assert(id6_native(30,(void *)2,lookup));assert(page==0);
     assert(id6_native(105,(void *)2,lookup)==1);assert(vehicle==0);
+    assert(!id6_native(22,(void *)2,lookup));assert(reboot_requests==0);
     assert(id6_native(13,(void *)2,lookup)==1);
     for(unsigned i=0;i<MODEL_COUNT;i++){
         assert(id6_native(100+i,(void *)2,lookup)==1);vehicle=-1;
@@ -83,6 +87,10 @@ int main(int argc,char **argv) {
     assert(id6_native(161,(void *)2,lookup)==0);
     assert(id6_native(100,(void *)2,lookup));
     assert(!strcmp(vehicle_layout("main.ftu"),"main-F20.ftu"));
+    assert(!id6_native(22,0,lookup));assert(reboot_requests==0);
+    reboot_result=-1;assert(!id6_native(22,(void *)2,lookup));assert(reboot_requests==1);
+    reboot_result=0;assert(id6_native(22,(void *)2,lookup));assert(reboot_requests==2);
+    vehicle=-1;assert(!strcmp(vehicle_layout("main.ftu"),"main-F20.ftu"));
     page=1;assert(id6_native(10,(void *)2,lookup)==1);
     page=0;slide_shown=0;assert(id6_native(10,(void *)2,lookup)==1);
     slide_shown=1;assert(id6_native(10,(void *)2,lookup)==1);assert(picture[0]==0);

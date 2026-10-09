@@ -1,5 +1,15 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-09 r27:** [차량 저장/재부팅 및 실기 RX 분석](id6-r27-save-reboot-and-log-review.md).
+> 차량 선택 아래 저장 및 재부팅 버튼. 저장·fsync 성공 시에만 순정 reboot 요청.
+> 재부팅 함수는 mock으로 검증, 실기 확인 별도. 원본 28차종/색상 제거 유지.
+> 첫 실제 USB native RX 수령: 24초/정상60프레임. RX/export 동작은 확인됨.
+> CAN update ACK와 8D/8B 없음. 업데이트0% 및 라이트/밝기 사건 원인 확정 불가.
+> PC 분석기 RX twos-complement checksum 지원. 기기 logging/CAN/밝기 코드는 그대로.
+> raw device logs는 로컬 ignored build/device-logs/에만. 식별정보 GH 업로드 금지.
+> 검증은 releases/id6-v5-r27/verification.json과 최종 manifest 확인.
+> codex/id6-r27-release-20261009 또는 id6-v5-r27에서 재개. main 변경 없음.
+
 > **2026-10-09 r26:** [색상 합성 제거 / 원본 차량 그림](id6-r26-oem-only.md).
 > 사용자 요청으로 색상 기능 폐기. r25 및 후속 review 결과 모두 승인되지 않음.
 > 28차종 선택/저장 유지. 팔레트·색상 설정·native 합성·mask/color FTU 제거.

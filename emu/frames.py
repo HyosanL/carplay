@@ -28,7 +28,9 @@ def encode(type_: int, payload: bytes) -> bytes:
     return bytes([0xAA, 0x55, 0x00, L, type_, *payload, cksum])
 
 
-def decode(stream: bytes) -> list[Frame]:
+def decode(stream: bytes, *, checksum: str = 'additive') -> list[Frame]:
+    if checksum not in ('additive','twos-complement'):
+        raise ValueError('unsupported checksum convention')
     out: list[Frame] = []
     i, n = 0, len(stream)
     while i + 6 <= n:
@@ -43,7 +45,9 @@ def decode(stream: bytes) -> list[Frame]:
             continue
         type_ = stream[i + 4]
         payload = bytes(stream[i + 5:i + 5 + plen])
-        if (L + type_ + sum(payload)) & 0xFF == stream[end]:
+        expected=(L + type_ + sum(payload)) & 0xFF
+        if checksum=='twos-complement':expected=(-expected)&0xFF
+        if expected == stream[end]:
             out.append(Frame(type_, payload))
             i = end + 1
         else:

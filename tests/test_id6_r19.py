@@ -74,6 +74,13 @@ def test_extended_oem_model_radio_dispatch(binary,offset,index):
     assert c.call(e.sym('_ZN10bgActivity16onCheckedChangedEP12ZKRadioGroupi'),r0=THIS,r1=0x60002000,r2=offset+index)==1
     assert c.calls[-1][:3]==('native',100+index,THIS)
 
+def test_vehicle_save_reboot_button_dispatches_only_explicit_action(binary):
+    data,old,screen,labels=binary;e=Elf(data);c=SoCore(data)
+    c.stub(e.plt_stub('_ZNK6ZKBase5getIDEv'),'id',ret=800080)
+    c.stub(labels['dispatch'],'native',ret=1)
+    assert c.call(e.sym('_ZN10bgActivity7onClickEP6ZKBase'),r0=THIS,r1=0x60002000)==1
+    assert c.calls[-1][:3]==('native',22,THIS)
+
 def test_home_is_ninety_by_ninetyfive_percent_with_unchanged_gap():
     from tools.prepare_id6_r19 import CW,CH,PITCH,TOP
     assert CW==550*.9

@@ -11,6 +11,21 @@ from mods.elf32 import Elf
 
 ROOT = Path(__file__).resolve().parent.parent
 
+def test_device_rx_twos_complement_checksum_and_no_false_can_ack():
+    raw=bytes.fromhex('AA 55 00 04 DE 00 00 1E')
+    text='[123] zkgui: '+raw.hex(' ')+'\n'
+    result=analyze_rx(rx_bytes(text))
+    assert result['valid_frames']==1 and result['checksum_mode']=='twos-complement'
+    assert result['can_events']==[] and result['daynight_events']==[]
+
+def test_twos_complement_can_refusal_and_daynight_are_decoded():
+    def rx(kind,payload):
+        raw=bytearray(encode(kind,payload));raw[-1]=(-raw[-1])&255;return bytes(raw)
+    result=analyze_rx(rx(0xDE,b'\x10\x04\x02')+rx(0x8D,b'\x01'))
+    assert result['valid_frames']==2
+    assert result['can_events'][0]['event']=='refused'
+    assert result['daynight_events'][0]['value']==1
+
 
 @pytest.fixture(params=["references/ext_ui/lib/libzkgui.so", "build/base_ota/lib/libzkgui.so"])
 def library(request):
