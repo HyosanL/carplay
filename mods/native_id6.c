@@ -15,7 +15,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -135,7 +135,7 @@ static void location_start(void){
     uint32_t token=(uint32_t)started_monotonic+(++location_session)*1000003u;
     const char *message="location capture unavailable: unlink or file initialization failed\n";
     if(p_unlink&&write_file("/tmp/id6-location.bin","",0)&&write_file("/tmp/id6-link.capture",&token,4))
-        message="location metadata capture enabled; max1024 records/process/session,16KiB; no coordinates; r32 callback presence/call/return probes\n";
+        message="location metadata capture enabled;r34 location1024+route256 records/process/session;20KiB total;no payload/coordinates/auth bytes;no sensor injection\n";
     write_file("/tmp/id6-location.status",message,length(message));
 }
 static void event(const char *kind,const char *text) {

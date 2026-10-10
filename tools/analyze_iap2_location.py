@@ -18,8 +18,23 @@ def analyze(data):
         elif tag==4:records.append({'event':'start_callback_presence','present':bool(a)})
         elif tag==5:records.append({'event':'start_callback_call_path'})
         elif tag==6:records.append({'event':'start_callback_returned'})
+        elif tag==7:records.append({'event':'request_sentence_parser','sentence_id':a,'payload_bytes':b})
+        elif tag==8:records.append({'event':'control_message_build','message_id':f'0x{a:04x}','payload_builder_present':bool(b)})
+        elif tag==9:records.append({'event':'control_transport_call','message_id':f'0x{a:04x}','bytes':b})
+        elif tag==10:records.append({'event':'control_transport_return','message_id':f'0x{a:04x}',
+                                    'return_raw_signed':b if b<0x80000000 else b-0x100000000})
+        elif tag==11:records.append({'event':'identification_message','message_id':f'0x{a:04x}','payload_bytes':b})
+        elif tag==12:records.append({'event':'identification_input','bytes':a,'buffer_present':bool(b)})
+        elif tag==13:records.append({'event':'identification_parameter_build','parameter_id':a,'payload_bytes':b})
+        elif tag==14:records.append({'event':'control_transport_presence','message_id':f'0x{a:04x}','present':bool(b)})
+        elif tag==15:records.append({'event':'raw_api_entry','bytes':a,'buffer_present':bool(b)})
+        elif tag==16:records.append({'event':'raw_transport_presence','bytes':a,'present':bool(b)})
+        elif tag==17:records.append({'event':'raw_transport_call','bytes':a})
+        elif tag==18:records.append({'event':'raw_transport_return','bytes':a,
+                                    'return_raw_signed':b if b<0x80000000 else b-0x100000000})
         else:issues.append(f'unknown tag{tag} at{offset}')
-    return {'records':records,'issues':issues,'location_delivery_verified':False,
+    from tools.carplay_route_plan import plan
+    return {'records':records,'issues':issues,'route_plan':plan(records),'location_delivery_verified':False,
             'note':'Presence/call/return records do not prove success, coordinates or iPhone consumption. Dispatch alone does not prove callback exists. No coordinates are stored.'}
 
 

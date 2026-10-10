@@ -1,5 +1,15 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-10 r34 CarPlay 경로 계획 진단:** [항목별 가능성/단계/시험](id6-r34-carplay-route-plan.md).
+> 지원 광고 metadata·항목ID별 요청·callback·control message 생성/전송/복귀를 관찰.
+> 새route256과 기존location1024records quota 분리. payload/좌표/인증bytes 저장·주입 없음.
+> 전체 광고 subtype/별도raw API/IPC 및 아이폰 수신·활용은 미확인. 송신 완성본 아님.
+> 속도부터 source/units/encoder/요청/폰수신 gate를 검증. GNSS OFF/배터리 개선 보장 없음.
+> UI/MCU/CAN/밝기/화면 유지. CAN0%/조도 미해결. 릴리즈 verification 참조.
+> codex/id6-r34-release-20261010 / id6-v5-r34. 관련107+기존379시험, Ubuntu native/ARM,
+> Linux readonly/full-tree 및 IMG2145hash 검증. IMG20,406,844bytes, 여유282,624bytes.
+> releases/id6-v5-r34/verification.json / static-route-audit.json. 실제 수신·활용 미확인.
+
 > **2026-10-10 r33 종합 진단:** [한 세션 수집/미식별 후보](id6-r33-wide-diagnostics.md).
 > RX 전체 + D0/8B/8D 후보 변화/빈도/monotonic 도착 간격, CarPlay lifecycle/위치 callback,
 > IIO 조도/자기장/회전 속성·thermal/power·CPU/memory/input/wireless를 bounded 수집.

@@ -1,0 +1,77 @@
+{
+  "libiap_sha256": "6b76c3ff0a020c8fa91870c40282fb4307565860e100090e0c84301a94eea541",
+  "original_parser_execution": [
+    {
+      "id": 1,
+      "mask": 1,
+      "rate_raw": 1,
+      "semantic_candidate": "gnss_fix",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 2,
+      "mask": 2,
+      "rate_raw": 1,
+      "semantic_candidate": "gnss_speed_course",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 3,
+      "mask": 4,
+      "rate_raw": 4,
+      "semantic_candidate": "satellites_in_view",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 4,
+      "mask": 8,
+      "rate_raw": 4,
+      "semantic_candidate": "vehicle_speed",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 5,
+      "mask": 16,
+      "rate_raw": 4,
+      "semantic_candidate": "vehicle_gyro",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 6,
+      "mask": 32,
+      "rate_raw": 4,
+      "semantic_candidate": "vehicle_accelerometer",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    },
+    {
+      "id": 7,
+      "mask": 64,
+      "rate_raw": 2,
+      "semantic_candidate": "vehicle_heading",
+      "semantic_mapping_source": "public reverse-engineering; local parser proves mask only"
+    }
+  ],
+  "exports": {
+    "CreateiAP2": "0x63e0",
+    "SetHUIdentInfoData": "0x6b44",
+    "SendiAPRawDataToHS": "0x6b08"
+  },
+  "local_route_sites": {
+    "identity_input": "0x6b48",
+    "identity_handler": "0x11644",
+    "identity_parameter_builder": "0x1043c, caller in 0x11c24..0x13de4",
+    "location_request_parser": "0x140ec",
+    "start_callback": "0x1407c..0x14098",
+    "control_message_builder": "0x10864",
+    "transport_callback": "0x109b0",
+    "transport_return": "0x109b4"
+  },
+  "raw_api_path": "SendiAPRawDataToHS 0x6b08 -> 0x38dc -> 0x10a40; separate from control message builder",
+  "unobserved_routes": [
+    "raw API payload type not inspected in r34",
+    "external middleware IPC source/encoder ABI"
+  ],
+  "all_possible_routes_exhaustively_verified": false,
+  "sensor_injection_enabled": false,
+  "note": "No unsupported capability advertised. Raw data and control-message APIs are not interchangeable. Transport callback return does not prove iPhone reception."
+}

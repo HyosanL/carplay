@@ -11,7 +11,7 @@ def package(build):
     build=Path(build).resolve()
     m=json.loads((build/'manifest.json').read_text(encoding='utf8'))
     revision=m['revision'].split('-')[0]
-    assert revision in ('r28','r29','r30','r31','r32','r33')
+    assert revision in ('r28','r29','r30','r31','r32','r33','r34')
     assert m['linux_kernel_mount_and_full_tree_diff']
     assert m['final_extraction_all_hashes_verified']
     assert m['img_bytes'] <= m['max_wrapped_bytes']
