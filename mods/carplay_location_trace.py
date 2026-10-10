@@ -120,7 +120,7 @@ def apply(data, *, callback_trace=False, route_trace=False):
         elif tag == 9: b.I('blx r4')
         elif tag == 10: b.I('mov r4, r0')
         elif tag == 12: b.I('push {r0, r1, r4, r5, r6, lr}')
-        elif tag == 13: b.I('push {r4, r5, r6, r7, r8, sb, sl, lr}')
+        elif tag == 13: b.I('push {r4, r5, r6, r7, r8, sb, sl, fp, lr}')
         elif tag == 14: b.I('cmp r4, #0')
         elif tag == 15: b.I('push {r4, r5, r6, r7, r8, sb, sl, lr}')
         elif tag == 16: b.I('cmp r4, #0')

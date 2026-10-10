@@ -104,3 +104,80 @@ def test_missing_request_is_unknown_and_parser_is_positive_evidence():
     assert analyze(b'')['route_plan']['fields']['vehicle_speed']['requested'] is None
     r=analyze(b'LCP1'+struct.pack('<III',7,4,0))
     assert r['route_plan']['fields']['vehicle_speed']['requested'] is True
+
+@pytest.mark.parametrize('tag',[7,8,11,12,13,15])
+@pytest.mark.parametrize('gate',[False,True])
+def test_entry_replay_matches_original_stack_and_registers(tag,gate):
+    from emu.arm_so import STACK_BASE,STACK_SIZE
+    from unicorn.arm_const import UC_ARM_REG_SP,UC_ARM_REG_R11,UC_ARM_REG_LR
+    original=Path('build/base_ota/lib/libiap.so').read_bytes()
+    site=dict((t,a) for a,t in ROUTE_SITES)[tag]
+    _,patched,_=probe(tag,gate=gate)
+    raw=SoCore(original)
+    raw.uc.reg_write(UC_ARM_REG_R8,0xfffb)
+    raw.uc.reg_write(UC_ARM_REG_R4,BASE+0x13ee0)
+    raw.uc.reg_write(UC_ARM_REG_R7,70)
+    raw.exit_at(site+4,'resume')
+    args={'r0':0x1d02,'r1':17 if tag==13 else 0xfffb,'r2':24,'r3':36}
+    if tag==7:args['r0']=4
+    raw.call(site,lr=BASE+0x13004,**args)
+    expected_sp=raw.uc.reg_read(UC_ARM_REG_SP)
+    assert patched.uc.reg_read(UC_ARM_REG_SP)==expected_sp
+    size=STACK_BASE+STACK_SIZE-0x100-expected_sp
+    assert bytes(patched.uc.mem_read(expected_sp,size))==bytes(raw.uc.mem_read(expected_sp,size))
+    from unicorn import arm_const as regs
+    for reg in [getattr(regs,'UC_ARM_REG_R'+str(i)) for i in range(13)]+[UC_ARM_REG_LR]:
+        assert patched.uc.reg_read(reg)==raw.uc.reg_read(reg)
+
+def test_recovery_reproduces_pinned_r33_library():
+    import hashlib
+    from mods.carplay_location_trace_r33 import apply as legacy_apply
+    data=Path('build/base_ota/lib/libiap.so').read_bytes()
+    output,_=legacy_apply(data,callback_trace=True)
+    assert hashlib.sha256(output).hexdigest()=='334a2fce9b5c6fcb7e35d5d0f9c44e07663ba3e85f0d33ba5824f51af3208226'
+    for site,_ in ROUTE_SITES:
+        assert output[site:site+4]==data[site:site+4]
+
+@pytest.mark.parametrize('gate',[False,True])
+@pytest.mark.parametrize('with_callback',[False,True])
+def test_identification_tlv_whole_function_preserves_stack_args_and_return(gate,with_callback):
+    from emu.arm_so import STACK_BASE,STACK_SIZE
+    from unicorn import arm_const as regs
+    original=Path('build/base_ota/lib/libiap.so').read_bytes()
+    traced,_=apply(original,callback_trace=True,route_trace=True)
+    def run(data):
+        c=SoCore(data);e=Elf(data);length=[0];callbacks=[];writes=[]
+        ctx=SCRATCH+256;obj=SCRATCH+512;buf=SCRATCH+768;source=SCRATCH+1024;errno=SCRATCH+1536
+        c.uc.mem_write(ctx+0x24,struct.pack('<I',obj));c.uc.mem_write(source,b'abcdefghijkl')
+        c.uc.mem_write(errno,struct.pack('<I',41))
+        c.stub(e.plt_stub('__errno_location'),'errno',ret=errno)
+        c.stub(e.plt_stub('open'),'open',ret=7 if gate else -1)
+        def read(fd,dest,size):c.uc.mem_write(dest,struct.pack('<I',123));return 4
+        c.stub(e.plt_stub('read'),'read',fn=read)
+        def write(fd,src,size):writes.append(bytes(c.uc.mem_read(src,size)));return size
+        c.stub(e.plt_stub('write'),'write',fn=write);c.stub(e.plt_stub('close'),'close',ret=0)
+        c.stub(0x19ac,'app-log',ret=0);c.stub(0x1650,'buffer',fn=lambda a,b,d:buf+length[0])
+        c.stub(0x1640,'length',fn=lambda a,b,d:length[0])
+        def set_length(a,b,d):length[0]=b;return 0
+        c.stub(0x1638,'set-length',fn=set_length);c.stub(0x1660,'capacity',ret=128)
+        def copy(dest,src,size):c.uc.mem_write(dest,bytes(c.uc.mem_read(src,size)));return dest
+        c.stub(0x1240,'copy',fn=copy)
+        def callback(a,b,d):
+            callbacks.append((a,b));c.uc.mem_write(buf+4,b'abcdefghijkl');length[0]=16;return 0
+        c.stub(0x13ee0,'identity-callback',fn=callback)
+        initial_sp=STACK_BASE+STACK_SIZE-0x100
+        c.uc.mem_write(initial_sp,struct.pack('<II',BASE+0x13ee0 if with_callback else 0,0x12345678))
+        preserved=[getattr(regs,'UC_ARM_REG_R'+str(i)) for i in range(4,12)]
+        for i,reg in enumerate(preserved):c.uc.reg_write(reg,0x100+i)
+        c.exit_at(0x13004,'returned-to-caller')
+        c.call(0x1043c,lr=BASE+0x13004,r0=ctx,r1=17,r2=source,r3=12)
+        assert c.passthrough and c.passthrough[0]=='returned-to-caller'
+        assert c.uc.reg_read(regs.UC_ARM_REG_SP)==initial_sp
+        assert [c.uc.reg_read(reg) for reg in preserved]==list(range(0x100,0x108))
+        assert bytes(c.uc.mem_read(errno,4))==struct.pack('<I',41)
+        return length[0],bytes(c.uc.mem_read(buf,16)),callbacks,writes
+    raw=run(original);patched=run(traced)
+    assert patched[:3]==raw[:3]
+    assert patched[0]==16 and patched[1]==b'\x00\x10\x00\x11abcdefghijkl'
+    assert len(patched[2])==int(with_callback)
+    assert len(patched[3])==int(gate)

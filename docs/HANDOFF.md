@@ -1,5 +1,14 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-10 r35 CarPlay 개선 진단 후보:** 사용자가 r34 업데이트 후 CarPlay 불가 보고.
+> r34 식별 TLV 함수 0x1043c 계측의 원본 push 재현에서 fp(r11)가 누락되어
+> 스택이 4bytes 달라지는 오류를 로그 OFF/ON 양쪽에서 재현했다. 이전 시험은 스택 비교가 부족했다.
+> r35는 fp 저장을 수정하고 식별/센서요청/control·raw 전송 콜백 등 r34 확대 로그를 유지한다.
+> 원본과 6개 entry의 스택/레지스터 및 TLV 함수 전체 실행·복귀·스택 인수를 비교한다.
+> UI/기존 CAN·차량·부하 진단 유지. 상세 [수정 근거/검증](id6-r35-carplay-recovery.md).
+> r34 설치 중단. r35 실기 연결 성공은 아직 확인되지 않았다. CAN0%/조도 전환 미해결.
+> codex/id6-r35-release-20261010 / id6-v5-r35; releases/id6-v5-r35/verification.json.
+
 > **2026-10-10 r34 CarPlay 경로 계획 진단:** [항목별 가능성/단계/시험](id6-r34-carplay-route-plan.md).
 > 지원 광고 metadata·항목ID별 요청·callback·control message 생성/전송/복귀를 관찰.
 > 새route256과 기존location1024records quota 분리. payload/좌표/인증bytes 저장·주입 없음.

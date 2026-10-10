@@ -1,5 +1,8 @@
 # ID6 v5 r34 — CarPlay 센서 경로 계획 진단 후보
 
+> **설치하지 마세요.** 업데이트 후 CarPlay 불가 보고와 식별 함수 스택 재현 오류 발견.
+> 개선 진단 후보: id6-v5-r35. 기존 IMG는 이력 보존용이며 수정/교체하지 않았습니다.
+
 IMG: UI-ID6-r34.img /20,406,844bytes /제한20,689,468bytes /여유282,624bytes.
 SHA256:1551c1bd92f5bf9ee3556f6cbdc4d1608b2e73ccf8f286e35ebdd21282896b22.
 관련107시험+기존379시험, Ubuntu native/ARM, Linux readonly kernel/full-tree,
