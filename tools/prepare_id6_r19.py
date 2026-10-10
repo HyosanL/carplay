@@ -198,7 +198,8 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         pristine=Path('build/base_ota/lib/libiap.so').read_bytes()
         assert (dest/'lib/libiap.so').read_bytes()==pristine
         traced,_=trace_location(pristine,callback_trace=b'ID6-R32-LOCATION-CALLBACK-1' in helper.read_bytes(),
-                               route_trace=b'ID6-R34-CARPLAY-ROUTES-1' in helper.read_bytes())
+                               route_trace=b'ID6-R34-CARPLAY-ROUTES-1' in helper.read_bytes(),
+                               session_trace=b'ID6-R36-IAP-SESSION-METADATA-1' in helper.read_bytes())
         (dest/'lib/libiap.so').write_bytes(traced)
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
     coverage=[]

@@ -32,9 +32,20 @@ def analyze(data):
         elif tag==17:records.append({'event':'raw_transport_call','bytes':a})
         elif tag==18:records.append({'event':'raw_transport_return','bytes':a,
                                     'return_raw_signed':b if b<0x80000000 else b-0x100000000})
+        elif tag in (19,21,22):records.append({'event':{19:'iap_create_config',21:'iap_start_object',22:'iap_destroy_object'}[tag],
+            'mode_raw_bounded':a,'transport_delegate_present':bool(b),
+            'mode_semantics_verified':False})
+        elif tag==20:records.append({'event':'location_request_parent_transport',
+            'session_byte_raw':a,'transport_callback_present':bool(b),
+            'active_wifi_verified':False})
+        elif tag==23:records.append({'event':'control_transport_session',
+            'message_id':f'0x{a:04x}','session_byte_raw':b,'active_wifi_verified':False})
         else:issues.append(f'unknown tag{tag} at{offset}')
     from tools.carplay_route_plan import plan
-    return {'records':records,'issues':issues,'route_plan':plan(records),'location_delivery_verified':False,
+    sessions=[r for r in records if r['event'] in ('iap_create_config','iap_start_object','iap_destroy_object',
+        'location_request_parent_transport','control_transport_session')]
+    return {'records':records,'issues':issues,'route_plan':plan(records),'session_metadata':sessions,
+            'session_quota_saturation_possible':len(sessions)>=128,'location_delivery_verified':False,
             'note':'Presence/call/return records do not prove success, coordinates or iPhone consumption. Dispatch alone does not prove callback exists. No coordinates are stored.'}
 
 

@@ -1,5 +1,33 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-10 r36 세션 진단 후보:** [추가값/검증](id6-r36-session-diagnostics.md).
+> Create/Start/Destroy bounded mode·delegate 존재, location parent sessionbyte·callback,
+> control transport sessionbyte 추가. 좌표/포인터/인증bytes/센서송신 없음.
+> location1024+route256+session128=22KiB/process/capture; 기존600초/USB 제한 유지.
+> 실제 무선 세션/속도송신은 미확인. 연결 전 진단 시작→연결/내비→해제·재연결→내보내기.
+> 패키징 최종 상태는 releases/id6-v5-r36/verification.json 참조. CAN0%/조도 미해결.
+> Linux IMG 완료:20,406,844bytes/여유282,624bytes, SHA0c9132da...9483c7.
+> Ubuntu native/ARM, 기존120+새70+빌드379시험, kernel/full-tree 및2145hash 통과.
+> r35 대비libiap/native helper만 변경, UI/나머지2143파일 동일. 실제기기 r36 미검증.
+
+> **2026-10-10 송신 ABI 심화:** [원본 실행 근거/남은 gate](carplay-transport-abi-audit-2026-10-10.md).
+> control header/TLV/5인수 transport callback, raw API가 header를 만들지 않음 확인.
+> app delegate25d48→state+13c, 등록26940/해제26a3c. r3 userdata는 callback주소로 덮어씀.
+> libcarplay SendiAPMessage는 추적 경로에서 buffer/length를 queue에 넘기지 않음.
+> identity parameter24는 WiFiWirelessCarPlay, 위치 광고 증거 아님. 112관련시험, 새IMG/실기송신 없음.
+
+> **2026-10-10 차량/휴대폰 양방향 조사:** [신호 분류와 전송 준비](vehicle-carplay-signal-directions-2026-10-10.md).
+> 아이폰 lux 수신 경로 미식별. SensorKit 연구 권한/24시간 지연으로 실시간 대안 아님.
+> 원본 ARM 속도/RPM/외기온 변환 검증. 속도 host route는 요청/단위/기어/세션/신선도/ABI gate 유지.
+> 51 관련시험 통과. 실제 앱 송신 삽입/새IMG 없음. 현재 검증된 독립 조도 입력 없음.
+
+> **r35 실기 이후 공급자 조사:** [근거/빠른 적용 순서](carplay-provider-next-step-2026-10-10.md).
+> 연결·영상 시작과 위치요청ID1/2/3을 관측. 시작callback NULL, 위치송신 미관측.
+> 원본 생성자가callback을NULL로 초기화함을 ARM 실행 재현. 공개location setter 미발견.
+> NULL을 채우는 것만으로GPS가 생기지 않음. 좌표/타각 공급원 미식별, 속도단위/광고/전송ABI 검증 필요.
+> tools.audit_carplay_location_provider 및tests/test_carplay_location_provider.py, 3시험 통과.
+> 앱/MCU/CAN 변경·새IMG 없음. r35 유지, rawZIP 공개 업로드 금지.
+
 > **2026-10-10 r35 CarPlay 개선 진단 후보:** 사용자가 r34 업데이트 후 CarPlay 불가 보고.
 > r34 식별 TLV 함수 0x1043c 계측의 원본 push 재현에서 fp(r11)가 누락되어
 > 스택이 4bytes 달라지는 오류를 로그 OFF/ON 양쪽에서 재현했다. 이전 시험은 스택 비교가 부족했다.

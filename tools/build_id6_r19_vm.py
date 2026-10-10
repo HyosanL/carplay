@@ -28,14 +28,18 @@ LIMIT=20689468
 
 def build(host,port,user,password,revision='r28'):
     os.chdir(ROOT)
-    if revision not in ('r28','r29','r30','r31','r32','r33','r34','r35'):raise ValueError('Unsupported release revision')
-    if revision=='r35':
+    if revision not in ('r28','r29','r30','r31','r32','r33','r34','r35','r36'):raise ValueError('Unsupported release revision')
+    if revision in ('r35','r36'):
         # In particular, compare original/replayed stacks and the whole identity
         # TLV function. Packaging tests alone missed the r34 fp omission.
         subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_route_trace.py',
             'tests/test_carplay_location_trace.py','tests/test_carplay_location_bridge.py',
             'tests/test_carplay_evidence.py','tests/test_carplay_navigation_audio.py',
             'tests/test_vehicle_signal_inventory.py','tests/test_native_id6_patch.py','-q'],check=True)
+    if revision=='r36':
+        subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_session_trace.py',
+            'tests/test_iap_control_sender.py','tests/test_iap_session_delegate.py',
+            'tests/test_vehicle_signal_routes.py','tests/test_carplay_vehicle_route.py','-q'],check=True)
     run='id6-'+revision+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
@@ -69,13 +73,21 @@ def build(host,port,user,password,revision='r28'):
         execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-r19-test.XXXXXX)"')
         execute('bash '+shlex.quote(remote+'/tools/build_id6_native.sh')+' '+shlex.quote(remote+'/libid6native.so'))
         helper=local/'libid6native.so';s.get(remote+'/libid6native.so',str(helper))
-        if revision=='r35':
+        if revision in ('r35','r36'):
             assert b'ID6-R35-CARPLAY-STACK-FIX-1' in helper.read_bytes()
             assert b'ID6-R34-CARPLAY-ROUTES-1' in helper.read_bytes()
+        if revision=='r36':assert b'ID6-R36-IAP-SESSION-METADATA-1' in helper.read_bytes()
         tree=local/'candidate-tree';out=local/'previews'
         prepare(ROOT/'build/id6-r18-three-tree',tree,out,ROOT/'build/nbt-id6-original-inspection',helper)
         if revision=='r35':
+            assert b'ID6-R36-IAP-SESSION-METADATA-1' not in helper.read_bytes(), 'Current helper requires r36 build'
             assert hashlib.sha256((tree/'lib/libiap.so').read_bytes()).hexdigest()=='4231fca11b50e4e28751238bd352198cf490f3c260d64f1cf00cc63043de1c87'
+        if revision=='r36':
+            from mods.carplay_location_trace import apply as trace_iap
+            expected,_=trace_iap((ROOT/'build/base_ota/lib/libiap.so').read_bytes(),
+                callback_trace=True,route_trace=True,session_trace=True)
+            assert (tree/'lib/libiap.so').read_bytes()==expected
+            assert hashlib.sha256(expected).hexdigest()=='f80d727159c6e6185ae1be2ae959e001f6895ba89e0f6813648e624778e40c9b'
         subprocess.run([sys.executable,'-m','pytest','tests/test_id6_r19.py','tests/test_native_id6_patch.py','tests/test_id6_r21_layout.py','tests/test_canbus_diagnostics.py','tests/test_runtime_v5.py','tests/test_event_trace.py','tests/test_event_analysis.py','-q'],check=True)
         pack=local/'pack-tree'
         # Cached source copies are not referenced by FTU; retain them in the
@@ -124,6 +136,6 @@ def build(host,port,user,password,revision='r28'):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=2222);p.add_argument('--user',default='user')
-    p.add_argument('--revision',choices=('r28','r29','r30','r31','r32','r33','r34','r35'),default='r28')
+    p.add_argument('--revision',choices=('r28','r29','r30','r31','r32','r33','r34','r35','r36'),default='r28')
     a=p.parse_args();password=os.environ.get('ID6_VM_PASSWORD') or getpass.getpass('Ubuntu SSH password: ')
     build(a.host,a.port,a.user,password,a.revision)
