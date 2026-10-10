@@ -15,7 +15,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -149,6 +149,9 @@ static void event(const char *kind,const char *text) {
             else event_dropped++;}else event_dropped++;f_close(f);}else event_dropped++;}
     __sync_lock_release(&event_busy);
 }
+static unsigned long monotonic_ms(void){struct timespec t;
+    if(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;
+    return (unsigned long)t.tv_sec*1000ul+(unsigned long)t.tv_nsec/1000000ul;}
 /* Passive bounded stream recognizer. Never sends or acknowledges anything.
  * Only channel5 RX is interpreted; WIRE is the pre-write buffer, not a pin trace. */
 struct can_stream {unsigned char data[4096];unsigned used,valid,bad;};
@@ -216,7 +219,7 @@ static int trace(unsigned action,const uintptr_t *a) {
             }
         }
         unsigned id=__sync_add_and_fetch(&packet_sequence,1);
-        int n=p_snprintf(text,sizeof(text),"channel=%u type=%u bytes=%lu packet=%u",channel,type,(unsigned long)size,id);
+        int n=p_snprintf(text,sizeof(text),"channel=%u type=%u bytes=%lu packet=%u mono_ms=%lu",channel,type,(unsigned long)size,id,monotonic_ms());
         event(action==29?"WIRE_BEGIN":action==24?"TX_BEGIN":"RX_BEGIN",text);
         if(!data||size>4096){event("FRAME_SKIP","null buffer or bytes > 4096");return 0;}
         /* Full packet in indexed chunks, not a silently truncated hex string. */
@@ -315,6 +318,53 @@ static void export_location_inventory(const char *dir) {
         const char missing[]="TTY driver inventory unavailable; not proof that GNSS is absent.\n";
         write_file(path,missing,sizeof(missing)-1);}
 }
+static int safe_entry(const char *name){
+    if(!*name||name[0]=='.')return 0;
+    for(unsigned i=0;name[i];i++){char c=name[i];if(i>120||!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c==':'))return 0;}
+    return 1;
+}
+static void snapshot_value(char *out,size_t cap,size_t *used,const char *path){
+    char value[160];int fd=p_open(path,O_RDONLY|O_NOFOLLOW);ssize_t n=-1;
+    if(fd>=0){n=p_read(fd,value,sizeof(value)-1);p_close(fd);}
+    if(n<0){const char missing[]="UNAVAILABLE";memcpy(value,missing,sizeof(missing));n=sizeof(missing)-1;}
+    value[n]=0;for(ssize_t i=0;i<n;i++)if((unsigned char)value[i]<32)value[i]=' ';
+    int size=p_snprintf(out+*used,cap-*used,"%s=%s\n",path,value);
+    if(size>0&&(size_t)size<cap-*used)*used+=(size_t)size;
+}
+static void sensor_inventory(const char *dest){
+    if(!p_snprintf){const char missing[]="UNAVAILABLE: formatter not resolved; not proof of absent hardware\n";write_file(dest,missing,sizeof(missing)-1);return;}
+    char out[16384],path[640];size_t used=0;
+    const char *roots[]={"/sys/bus/iio/devices","/sys/class/thermal","/sys/class/power_supply"};
+    const char *attrs[]={"name","type","temp","in_illuminance_input","in_illuminance_raw","in_illuminance_scale",
+        "in_anglvel_z_raw","in_anglvel_scale","in_magn_x_raw","in_magn_y_raw","in_magn_z_raw","in_magn_scale",
+        "status","voltage_now","current_now","capacity"};
+    const char notice[]="Read-only exposed attributes; missing is not proof of absent hardware. Temperatures/power describe monitor, not iPhone. No device node opened.\n";
+    memcpy(out,notice,sizeof(notice)-1);used=sizeof(notice)-1;
+    for(unsigned r=0;r<3;r++){
+        if(!p_opendir||!p_readdir||!p_closedir){snapshot_value(out,sizeof(out),&used,roots[r]);continue;}
+        DIR *d=p_opendir(roots[r]);if(!d){snapshot_value(out,sizeof(out),&used,roots[r]);continue;}
+        unsigned count=0;struct dirent *e;
+        while(count<16&&(e=p_readdir(d))){if(!safe_entry(e->d_name))continue;count++;
+            for(unsigned a=0;a<sizeof(attrs)/sizeof(attrs[0]);a++){
+                if(r==0&&a>=12)continue;
+                if(r==1&&a!=1&&a!=2)continue;
+                if(r==2&&a!=0&&a!=2&&a<12)continue;
+                if(sizeof(out)-used<850)break;
+                int n=p_snprintf(path,sizeof(path),"%s/%s/%s",roots[r],e->d_name,attrs[a]);
+                if(n>0&&(size_t)n<sizeof(path))snapshot_value(out,sizeof(out),&used,path);}}
+        p_closedir(d);
+    }
+    write_file(dest,out,used);
+}
+static void platform_sample(void){
+    if(!p_snprintf)return;char data[512],text[700];
+    const char *files[]={"/proc/loadavg","/proc/net/wireless"};
+    for(unsigned i=0;i<2;i++){int fd=p_open(files[i],O_RDONLY|O_NOFOLLOW);ssize_t n=-1;
+        if(fd>=0){n=p_read(fd,data,sizeof(data)-1);p_close(fd);}
+        if(n<0){data[0]=0;}else{data[n]=0;for(ssize_t j=0;j<n;j++)if((unsigned char)data[j]<32)data[j]='|';}
+        p_snprintf(text,sizeof(text),"mono_ms=%lu file=%s readable=%d data=%s",monotonic_ms(),files[i],n>=0,data);event("PLATFORM_SAMPLE",text);
+    }
+}
 static int export_volume(const char *mount) {
     char dir[600],path[640];if(!append(dir,sizeof(dir),mount,"/ID6-DIAG-NATIVE"))return 0;
     if(!owned_directory(dir))return 0;
@@ -337,6 +387,12 @@ static int export_volume(const char *mount) {
     append(path,sizeof(path),dir,"/iap2-location.bin");copy_file("/tmp/id6-location.bin",path,65536);
     append(path,sizeof(path),dir,"/iap2-location-status.txt");copy_file("/tmp/id6-location.status",path,4096);
     export_location_inventory(dir);
+    append(path,sizeof(path),dir,"/sensors-start.txt");copy_file("/tmp/id6-sensors-start.txt",path,16384);
+    append(path,sizeof(path),dir,"/sensors-end.txt");sensor_inventory(path);
+    const char *sources[]={"/proc/meminfo","/proc/stat","/proc/bus/input/devices","/proc/net/wireless"};
+    const char *names[]={"/memory.txt","/cpu-stat.txt","/input-devices.txt","/wireless.txt"};
+    for(unsigned i=0;i<4;i++){append(path,sizeof(path),dir,names[i]);
+        if(!copy_file(sources[i],path,16384)){const char missing[]="UNAVAILABLE: not evidence of absence\n";write_file(path,missing,sizeof(missing)-1);}}
     append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
     if(p_snprintf&&!__sync_lock_test_and_set(&can_summary_busy,1)){
         char summary[1800];int n=p_snprintf(summary,sizeof(summary),
@@ -392,8 +448,11 @@ static int capture_time_remaining(void) {
 }
 static void *worker(void *unused) {
     (void)unused;
-    int previous_brightness=-1;
+    int previous_brightness=-1;unsigned sample_ticks=0;
     for(;;){
+        /* Start snapshots already cover startup; defer periodic sampling to
+         * avoid competing with the initial handshake packet burst. */
+        if(capturing&&++sample_ticks%5==0)platform_sample();
         if(capturing&&!__sync_lock_test_and_set(&firmware_busy,1)){char path[512];append(path,sizeof(path),firmware_pending,"");firmware_pending[0]=0;
             if(path[0])append(firmware_last,sizeof(firmware_last),path,"");__sync_lock_release(&firmware_busy);if(path[0])inspect_firmware(path);}
         if(capturing&&brightness_instance&&get_brightness&&p_snprintf){void *b=brightness_instance();
@@ -428,7 +487,7 @@ static int diagnostics(int action) {
         p_rename("/tmp/id6-events.log","/tmp/id6-events.previous.log");event_dropped=0;event_truncated=0;packet_sequence=0;event_sequence=0;firmware_last[0]=0;firmware_pending[0]=0;
         if(!write_file("/tmp/id6-events.log","",0)){note("ERROR: native event file not writable");return 0;}
         if(!write_file("/tmp/id6-rx.log","",0)){note("ERROR: native RX file not writable");return 0;}
-        started=p_time(0);started_monotonic=clock_start.tv_sec;location_start();capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; monotonic 600 second limit");note("native recording; 600 monotonic seconds; RX/events each 4 MiB; stop/export button ends recording");
+        started=p_time(0);started_monotonic=clock_start.tv_sec;location_start();sensor_inventory("/tmp/id6-sensors-start.txt");capturing=1;event("START","diagnostic action 1; button/factory route not distinguishable; monotonic 600 second limit");note("native recording; 600 monotonic seconds; RX/events each 4 MiB; stop/export button ends recording");
     }else{event("STOP","diagnostic stop/export requested");capturing=0;location_stop();note("native stopped by diagnostic action 2; latest bounded snapshot");}
     requested=1;
     schedule();

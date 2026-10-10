@@ -11,13 +11,15 @@ static int model_panel_shown;
 static int reboot_requests,reboot_result;
 static long wall_shift,monotonic_shift;
 static int clock_failure;
+static unsigned serial_device_opens;
 static time_t test_time(time_t *out){time_t value=time(0)+wall_shift;if(out)*out=value;return value;}
 static int test_clock(clockid_t id,struct timespec *out){assert(id==CLOCK_MONOTONIC);if(clock_failure)return -1;int result=clock_gettime(id,out);out->tv_sec+=monotonic_shift;return result;}
 static int test_system(const char *command){assert(!strcmp(command,"reboot"));reboot_requests++;return reboot_result;}
 static char picture[128],message[256];
 static void mapped(char *out,const char *path) {snprintf(out,2048,"%s%s",root,path);}
 static FILE *test_fopen(const char *path,const char *mode) {char p[2048];mapped(p,path);return fopen(p,mode);}
-static int test_open(const char *path,int flags,...) {char p[2048];mapped(p,path);return open(p,flags,0600);}
+static int test_open(const char *path,int flags,...) {char p[2048];if(!strncmp(path,"/dev/tty",8))serial_device_opens++;mapped(p,path);return open(p,flags,0600);}
+static DIR *test_opendir(const char *path){char p[2048];mapped(p,path);return opendir(p);}
 static int test_mkdir(const char *path,mode_t mode) {char p[2048];mapped(p,path);return mkdir(p,mode);}
 static int test_rename(const char *a,const char *b) {char x[2048],y[2048];mapped(x,a);mapped(y,b);return rename(x,y);}
 static int test_unlink(const char *path){char p[2048];mapped(p,path);return unlink(p);}
@@ -47,6 +49,7 @@ static void *lookup(void *h,const char *name) {
     if(!strcmp(name,"mkdir"))return test_mkdir;
     if(!strcmp(name,"rename"))return test_rename;
     if(!strcmp(name,"unlink"))return test_unlink;
+    if(!strcmp(name,"opendir"))return test_opendir;
     if(!strcmp(name,"system"))return test_system;
     if(!strcmp(name,"_ZN16BrightnessHelper11getInstanceEv"))return instance;
     if(!strcmp(name,"_ZNK16BrightnessHelper13getBrightnessEv"))return brightness;
@@ -63,12 +66,15 @@ static void *lookup(void *h,const char *name) {
 }
 int main(int argc,char **argv) {
     assert(argc==2);root=argv[1];char p[2048];
-    const char *dirs[]={"/tmp","/data","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space"};
+    const char *dirs[]={"/tmp","/data","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space",
+        "/dev","/sys","/sys/bus","/sys/bus/iio","/sys/bus/iio/devices","/sys/bus/iio/devices/iio:device0"};
     for(unsigned i=0;i<sizeof(dirs)/sizeof(dirs[0]);i++){mapped(p,dirs[i]);assert(mkdir(p,0700)==0);}
     FILE *f=test_fopen("/proc/mounts","w");assert(f);
     fputs("/dev/sda1 /mnt/usb1 vfat rw 0 0\n/dev/sdb1 /media/USB\\040space vfat rw 0 0\n",f);fclose(f);
     f=test_fopen("/proc/uptime","w");fputs("42.0\n",f);fclose(f);
     f=test_fopen("/proc/version","w");fputs("test kernel\n",f);fclose(f);
+    f=test_fopen("/sys/bus/iio/devices/iio:device0/in_illuminance_input","w");assert(f);fputs("123\n",f);fclose(f);
+    f=test_fopen("/dev/ttyUSB0","w");assert(f);fclose(f);
     assert(id6_native(12,(void *)2,lookup)==1);
     assert(!strcmp(vehicle_layout("main.ftu"),"main-F20.ftu"));
     assert(!id6_native(30,(void *)2,lookup));
@@ -168,6 +174,12 @@ int main(int argc,char **argv) {
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/coverage.txt","r");assert(f);fclose(f);
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/location-source-inventory.txt","r");assert(f);fclose(f);
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/tty-drivers.txt","r");assert(f);fclose(f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/sensors-start.txt","r");assert(f);fclose(f);
+    f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/sensors-end.txt","r");assert(f);fclose(f);
+    assert(strstr(events,"mono_ms="));
+    char sensor_report[16384]={0};f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/sensors-end.txt","r");assert(f);
+    assert(fread(sensor_report,1,sizeof(sensor_report)-1,f)>0);fclose(f);
+    assert(strstr(sensor_report,"iio:device0/in_illuminance_input=123"));assert(serial_device_opens==0);
     f=test_fopen("/media/USB space/ID6-DIAG-NATIVE/STATUS.txt","r");assert(f);fclose(f);
     f=test_fopen("/mnt/usb1/ID6-DIAG-NATIVE/id6-rx.log","r");assert(f);
     char data[32];assert(fgets(data,sizeof(data),f));fclose(f);assert(!strcmp(data,"AA 55 RX\n"));

@@ -1,5 +1,14 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-10 r33 종합 진단:** [한 세션 수집/미식별 후보](id6-r33-wide-diagnostics.md).
+> RX 전체 + D0/8B/8D 후보 변화/빈도/monotonic 도착 간격, CarPlay lifecycle/위치 callback,
+> IIO 조도/자기장/회전 속성·thermal/power·CPU/memory/input/wireless를 bounded 수집.
+> 값 변화만으로 타각/기어/온도/방위를 식별하지 않는다. raw CAN/아이폰 내부상태는 안 보인다.
+> 기존 UI/MCU/CAN/밝기/화면 유지. 송신/CAN0%/조도 해결 미완료. 상세검증은 릴리즈 참조.
+> codex/id6-r33-release-20261010 / id6-v5-r33. 관련62+기존379시험, Ubuntu native/ARM,
+> Linux readonly/full-tree 및 IMG2145hash 확인. releases/id6-v5-r33/verification.json.
+> IMG20,402,748bytes, 제한보다286,720bytes 작음. 실기 r33 미검증; 자동 설치 안 함.
+
 > **2026-10-09 r32 후보:** [위치 송신 준비/콜백 계측](id6-r32-location-preparation.md).
 > 실제 r31 ZIP에서 iAP2 0xFFFA/mask7/raw4 요청 도달 확인. 좌표 송신은 미확인.
 > 호스트 송신 준비 계약은 실제 기기 transport가 아님. 새 후보는 callback 존재/호출/복귀와

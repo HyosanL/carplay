@@ -58,7 +58,8 @@ def analyze(text):
         if kind in ('RX_BEGIN','TX_BEGIN','WIRE_BEGIN'):
             meta=dict(re.findall(r'(channel|type|bytes|packet)=(\d+)',body))
             if set(meta)!={'channel','type','bytes','packet'}:issues.append('Malformed packet begin');continue
-            ident=(kind.split('_')[0],int(meta['packet']));packets[ident]=dict(channel=int(meta['channel']),type=int(meta['type']),size=int(meta['bytes']),data=bytearray(),epoch=int(epoch),sequence=int(seq),complete=int(meta['bytes'])==0)
+            mono=re.search(r'\bmono_ms=(\d+)',body)
+            ident=(kind.split('_')[0],int(meta['packet']));packets[ident]=dict(channel=int(meta['channel']),type=int(meta['type']),size=int(meta['bytes']),data=bytearray(),epoch=int(epoch),sequence=int(seq),mono_ms=int(mono[1]) if mono else None,complete=int(meta['bytes'])==0)
         elif kind in ('RX_DATA','TX_DATA','WIRE_DATA'):
             m=re.fullmatch(r'channel=(\d+) packet=(\d+) offset=(\d+) ((?:[0-9A-F]{2} )*)',body)
             if not m:issues.append('Malformed data chunk');continue
@@ -68,17 +69,19 @@ def analyze(text):
         elif kind.endswith('_BRANCH'):
             site=re.search(r'site=([0-9a-f]{8})',body)
             if site:event['meaning']=BRANCHES.get(site[1],'Audited update branch; retain registers and flags')
-    streams={};tx=[];wire=[]
+    streams={};tx=[];wire=[];rx_packets=[]
     for (direction,ident),p in sorted(packets.items(),key=lambda x:x[0][1]):
         if not p['complete']:issues.append(f'Incomplete {direction} packet {ident}: {len(p["data"])}/{p["size"]}');continue
-        if direction=='RX':streams.setdefault(p['channel'],bytearray()).extend(p['data'])
+        if direction=='RX':
+            streams.setdefault(p['channel'],bytearray()).extend(p['data'])
+            rx_packets.append(dict(channel=p['channel'],sequence=p['sequence'],epoch=p['epoch'],mono_ms=p['mono_ms'],raw=bytes(p['data']).hex()))
         elif direction=='WIRE':wire.append(dict(epoch=p['epoch'],sequence=p['sequence'],size=p['size'],raw=p['data'].hex(' '),decoded=analyze_rx(bytes(p['data']))))
         else:tx.append(dict(epoch=p['epoch'],channel=p['channel'],type=f'0x{p["type"]:02x}',size=p['size'],payload=p['data'].hex(' ')))
     return dict(events=len(events),tx_requests=tx,rx_by_channel={str(ch):analyze_rx(bytes(raw)) for ch,raw in streams.items()},
                 wire_transmissions=wire,clock_changes=clock_changes,
                 carplay_evidence=summarize_carplay_evidence(events),
                 update_and_display_events=[e for e in events if e['kind'] not in ('RX_BEGIN','RX_DATA','TX_BEGIN','TX_DATA','WIRE_BEGIN','WIRE_DATA')],
-                capture_issues=issues,note='TX request or UART write success is not CAN acceptance/completion. Missing ACK with dropped/incomplete capture is inconclusive. SDK values are not physical luminance; filtered vehicle CAN is unavailable.')
+                rx_packets=rx_packets,capture_issues=issues,note='TX request or UART write success is not CAN acceptance/completion. Missing ACK with dropped/incomplete capture is inconclusive. SDK values are not physical luminance; filtered vehicle CAN is unavailable.')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('events',type=Path);args=parser.parse_args()

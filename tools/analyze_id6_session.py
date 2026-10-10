@@ -5,6 +5,7 @@ import re
 from zipfile import ZipFile
 from tools.analyze_id6_events import analyze as events_analyze
 from tools.analyze_iap2_location import analyze as location_analyze
+from tools.vehicle_signal_inventory import inventory
 
 LIMIT = 5 * 1024 * 1024
 
@@ -44,9 +45,13 @@ def summarize(events_text, location_data=b'', summary_text=''):
                 'mcu_to_can_relay_verified':False,'bootloader_response_verified':False,
                 'note':'App UART success is not internal relay success. Initial last_start_status=0 is not an ACK.'},
         'carplay':location_analyze(location_data),
+        'vehicle_inventory':inventory(parsed['rx_packets']),
         'capture_issues':parsed['capture_issues'],
         'display_readbacks':[e['text'] for e in events if e['kind']=='DISPLAY_READBACK'],
         'phone_disconnect_markers':sum(e['kind']=='APP' and 'LYLINK_PHONE_DISCONN' in e['text'] for e in events),
+        'carplay_lifecycle_markers':{m:sum(e['kind']=='APP' and m in e['text'] for e in events)
+          for m in ('LYLINK_LINK_ESTABLISH','LYLINK_VIDEO_START','LYLINK_VIDEO_STOP','LYLINK_FOREGROUND','LYLINK_BACKGROUND','LYLINK_PHONE_DISCONN')},
+        'platform_samples':sum(e['kind']=='PLATFORM_SAMPLE' for e in events),
         'timing_note':'Epoch can change during time sync. Do not use last epoch minus first epoch as capture duration.',
     }
 
@@ -63,9 +68,19 @@ def analyze_zip(path):
             with z.open(i) as stream: data=stream.read(LIMIT+1)
             if len(data)>LIMIT:raise ValueError('Oversized '+name)
             return data
-        return summarize(read('id6-events.log',True).decode('utf8','replace'),
+        result=summarize(read('id6-events.log',True).decode('utf8','replace'),
                          read('iap2-location.bin'),
                          read('can-update-summary.txt').decode('utf8','replace'))
+        result['platform_snapshot_files']={n:bool(read(n)) for n in ('location-source-inventory.txt',
+            'tty-drivers.txt','sensors-start.txt','sensors-end.txt','memory.txt','cpu-stat.txt','input-devices.txt','wireless.txt')}
+        sensor_text=read('sensors-start.txt').decode('utf8','replace')+'\n'+read('sensors-end.txt').decode('utf8','replace')
+        attrs={}
+        for line in sensor_text.splitlines():
+            m=re.fullmatch(r'/sys/[^=]+/([a-z_]+)=\s*([-+]?\d+(?:\.\d+)?)\s*',line)
+            if m:attrs[m[1]]=attrs.get(m[1],0)+1
+        result['exposed_numeric_sensor_attribute_counts']=attrs
+        result['platform_note']='Snapshot presence is not hardware support. Values describe monitor, not iPhone. No raw input-device names returned.'
+        return result
 
 
 if __name__=='__main__':
