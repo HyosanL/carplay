@@ -12,6 +12,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include "carplay_speed_ipc.h"
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
@@ -156,6 +157,29 @@ static unsigned long monotonic_ms(void){struct timespec t;
  * Only channel5 RX is interpreted; WIRE is the pre-write buffer, not a pin trace. */
 struct can_stream {unsigned char data[4096];unsigned used,valid,bad;};
 static struct can_stream can_rx,can_wire;
+static struct can_stream speed_rx;
+static struct id6_speed_snapshot speed_value;
+static volatile int speed_busy;
+static unsigned speed_write_ms;
+static int speed_have_write;
+static void speed_frame(unsigned kind,const unsigned char *p,unsigned n) {
+    unsigned ms=(unsigned)monotonic_ms();
+    if(!ms||kind!=0xd0||n!=3||p[0]!=0x43)return;
+    if(p[1]==0x54){speed_value.gear=p[2];speed_value.valid=0;speed_have_write=0;}
+    else if(p[1]==0x55){speed_value.kmh=p[2];speed_value.ms=ms;
+        speed_value.valid=id6_confirmed_gear(speed_value.gear)!=0;}
+    else return;
+    if(speed_have_write&&ms>=speed_write_ms&&ms-speed_write_ms<100)return;
+    if(!p_open||!p_write||!p_close||!p_rename)return;
+    speed_value.magic=ID6_SPEED_IPC_MAGIC;speed_value.sequence++;
+    /* Current process boot marker, not a persisted identity. */
+    if(!speed_value.producer)speed_value.producer=ms;
+    int fd=p_open(ID6_SPEED_IPC_PATH ".new",O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+    if(fd<0)return;
+    int ok=p_write(fd,&speed_value,sizeof(speed_value))==(ssize_t)sizeof(speed_value);
+    if(p_close(fd))ok=0;
+    if(ok&&p_rename(ID6_SPEED_IPC_PATH ".new",ID6_SPEED_IPC_PATH)==0){speed_write_ms=ms;speed_have_write=1;}
+}
 static unsigned can_requests,can_wire_starts,can_accepted,can_refused,can_other_de;
 static unsigned can_metadata,can_blocks,can_finished,can_summary_dropped,can_last_status;
 static volatile int can_summary_busy;
@@ -175,8 +199,9 @@ static void can_observe(struct can_stream *stream,const unsigned char *data,size
             if(sum&255){stream->data[0]=0;stream->bad++;continue;}
             stream->valid++;
             unsigned kind=stream->data[4],payload=size-6;
+            if(rx==2)speed_frame(kind,stream->data+5,payload);
             if(!rx&&kind==0x4c&&payload==3&&stream->data[5]==0x10&&stream->data[6]==4&&stream->data[7]==0)can_wire_starts++;
-            if(rx&&kind==0xde){
+            if(rx==1&&kind==0xde){
                 if(payload>=3&&stream->data[6]==4){unsigned sub=stream->data[5],status=stream->data[7];
                     if(sub==0x10){can_last_status=status;if(status==0)can_accepted++;else can_refused++;}
                     else if(sub==0x11)can_metadata++;
@@ -197,6 +222,14 @@ static int can_reset(void){
     __sync_lock_release(&can_summary_busy);return 1;
 }
 static int trace(unsigned action,const uintptr_t *a) {
+    /* Independent of diagnostic gate. Check framing/checksum before publishing
+     * only the fixed speed/gear snapshot; no raw UART or CAN injected. */
+    if(action==25&&a&&a[0]==5&&a[1]&&a[2]<=4096){
+        if(!__sync_lock_test_and_set(&speed_busy,1)){
+            can_observe(&speed_rx,(const unsigned char *)a[1],a[2],2);
+            __sync_lock_release(&speed_busy);
+        }
+    }
     if(!capturing||!a||!p_snprintf)return 0;
     char text[1200];
     if(action==23){if(!p_vsnprintf||!a[2])return 0;
@@ -416,6 +449,7 @@ static int export_volume(const char *mount) {
         ok=write_file(path,missing,sizeof(missing)-1)&&ok;
     }
     append(path,sizeof(path),dir,"/id6-rx.previous.log");copy_file("/tmp/id6-rx.previous.log",path,4194304);
+    append(path,sizeof(path),dir,"/carplay-speed.status");copy_file("/tmp/id6-carplay-speed.status",path,32);
     /* No COMPLETE file: this fixed latest snapshot is never a rotating export.
      * STATUS says whether recording/timeout/manual stop; RX may be empty.
      */

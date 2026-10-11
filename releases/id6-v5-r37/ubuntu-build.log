@@ -1,0 +1,51 @@
+mkdir -p /home/user/Shared/id6-r37-20261011-173512-687f33/mods/vendor /home/user/Shared/id6-r37-20261011-173512-687f33/tools /home/user/Shared/id6-r37-20261011-173512-687f33/tests
+
+cd /home/user/Shared/id6-r37-20261011-173512-687f33 && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-r19-test.XXXXXX)"
+tests/native_id6_harness.c: In function ‘main’:
+tests/native_id6_harness.c:183:35: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  183 |     char location_status[256]={0};fread(location_status,1,sizeof(location_status)-1,f);fclose(f);
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:186:31: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  186 |     char can_report[2048]={0};fread(can_report,1,sizeof(can_report)-1,f);fclose(f);
+      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:192:27: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  192 |     char events[8192]={0};fread(events,1,sizeof(events)-1,f);fclose(f);
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK
+
+bash /home/user/Shared/id6-r37-20261011-173512-687f33/tools/build_id6_native.sh /home/user/Shared/id6-r37-20261011-173512-687f33/libid6native.so
+ID6_NATIVE_HELPER_BUILD_OK
+
+mkdir /home/user/Shared/id6-r37-20261011-173512-687f33/source-tree && tar --no-same-owner -xf /home/user/Shared/id6-r37-20261011-173512-687f33/tree.tar -C /home/user/Shared/id6-r37-20261011-173512-687f33/source-tree
+
+sudo -S -p '' bash /home/user/Shared/id6-r37-20261011-173512-687f33/tools/build_canbus_diag_vm.sh /home/user/Shared/id6-r37-20261011-173512-687f33/source-tree /home/user/Shared/id6-r37-20261011-173512-687f33/UI-ID6-r37.sqfs
+Build workspace retained for inspection: /tmp/canbus-diag.TqiT1v
+Parallel mksquashfs: Using 2 processors
+Creating 4.0 filesystem on /tmp/canbus-diag.TqiT1v/out.sqfs, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, xz compressed, data block size 131072
+	compressed data, compressed metadata, compressed fragments,
+	compressed xattrs, compressed ids
+	duplicates are removed
+Filesystem size 19929.45 Kbytes (19.46 Mbytes)
+	43.54% of uncompressed filesystem size (45771.78 Kbytes)
+Inode table size 14442 bytes (14.10 Kbytes)
+	20.24% of uncompressed inode table size (71346 bytes)
+Directory table size 18604 bytes (18.17 Kbytes)
+	31.05% of uncompressed directory table size (59914 bytes)
+Number of duplicate files found 97
+Number of inodes 2192
+Number of files 2145
+Number of fragments 122
+Number of symbolic links 0
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 47
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+a53e474f13c26d25f731b9cccce30fccafe7a0da2c843fd2a2460e163cf64c99  /home/user/Shared/id6-r37-20261011-173512-687f33/UI-ID6-r37.sqfs

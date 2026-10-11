@@ -113,6 +113,24 @@ int main(int argc,char **argv) {
     assert(id6_native(4,(void *)2,lookup)==1);assert(saved_brightness==63);
     assert(id6_native(5,(void *)2,lookup)==1);assert(level==63&&shown==0);
     assert(id6_native(4,0,lookup)==0);assert(level==63);
+    /* Speed producer operates without logging and without opening a UART. */
+    unsigned char gear_speed[]={0xaa,0x55,0,5,0xd0,0x43,0x54,0x33,0x61};
+    uintptr_t speed_args[]={5,(uintptr_t)gear_speed,9,0};
+    assert(!capturing);id6_native(25,speed_args,lookup);
+    assert(speed_value.gear==0x33&&!speed_value.valid);
+    unsigned char speed_packet[]={0xaa,0x55,0,5,0xd0,0x43,0x55,36,0x6f};
+    speed_args[1]=(uintptr_t)speed_packet;
+    speed_have_write=0;id6_native(25,speed_args,lookup);
+    assert(speed_value.valid&&speed_value.kmh==36&&speed_value.ms);
+    struct id6_speed_snapshot snapshot;
+    f=test_fopen(ID6_SPEED_IPC_PATH,"rb");assert(f);
+    assert(fread(&snapshot,1,sizeof(snapshot),f)==sizeof(snapshot));fclose(f);
+    assert(snapshot.magic==ID6_SPEED_IPC_MAGIC&&snapshot.valid&&snapshot.kmh==36);
+    unsigned before_speed=speed_value.sequence;speed_packet[8]=0;
+    id6_native(25,speed_args,lookup);assert(speed_value.sequence==before_speed);
+    gear_speed[7]=0x31;gear_speed[8]=0x63;speed_args[1]=(uintptr_t)gear_speed;
+    id6_native(25,speed_args,lookup);assert(!speed_value.valid&&!id6_confirmed_gear(speed_value.gear));
+    assert(serial_device_opens==0);
     assert(id6_native(1,0,lookup)==1);assert(id6_native(3,0,lookup)==1);
     unsigned char packet[]={0x10,0x04,0x00};
     uintptr_t tx[]={5,0xde,(uintptr_t)packet,3};
@@ -134,7 +152,16 @@ int main(int argc,char **argv) {
     can_reply[7]=1;can_reply[8]=8;assert(id6_native(25,can_args,lookup));
     assert(can_refused==1&&can_last_status==1);
     uintptr_t display[]={1,0,100,38,0,0};
-    assert(id6_native(26,display,lookup)==1);
+    /* Worker writes use the documented nonblocking/drop-accounted event gate.
+     * This assertion tests the payload, not an arbitrary scheduling race. */
+    int display_recorded=0;
+    for(int attempt=0;attempt<20&&!display_recorded;attempt++){
+        unsigned lost=event_dropped;
+        assert(id6_native(26,display,lookup)==1);
+        display_recorded=event_dropped==lost;
+        if(!display_recorded)usleep(1000);
+    }
+    assert(display_recorded);
     unsigned char header[128]={4,0,0,0,0x55,0xaa,0x55,0xaa};header[8]=3;header[0x74]=0x14;
     f=test_fopen("/mnt/usb1/can_tk668_bmw.mce","wb");assert(f);assert(fwrite(header,1,128,f)==128);assert(fwrite(packet,1,3,f)==3);fclose(f);
     inspect_firmware("/mnt/usb1/can_tk668_bmw.mce");

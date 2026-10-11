@@ -8,6 +8,24 @@ from unicorn.arm_const import UC_ARM_REG_R4,UC_ARM_REG_R5,UC_ARM_REG_CP_REG,UC_A
 
 GUI_SHA='cd39b071ee387b1e628d98058f8590048f67fb972cd47da7194da7046271084d'
 
+def original_reverse_status(value, root=Path('build/base_ota')):
+    """Execute the original boolean getter, NOT a physical PRND decoder.
+
+    A non-reverse UI state cannot distinguish P/N/D or actual motion direction.
+    Synthetic state only: no polling thread, camera, MCU or vehicle operations.
+    """
+    data=(Path(root)/'lib/libzkgui.so').read_bytes()
+    if hashlib.sha256(data).hexdigest()!=GUI_SHA:raise ValueError('Unknown GUI build')
+    e=Elf(data)
+    entry=e.sym('_ZN3sys25reverse_does_enter_statusEv')
+    assert entry==0x120054
+    assert e.u32(entry)==0xe59f3010 and e.u32(entry+4)==0xe79f0003
+    state=(entry+12+e.u32(entry+24))&0xffffffff
+    assert state==0x37efe0
+    core=SoCore(data)
+    core.write_u32(state,value)
+    return core.call(entry)
+
 def original_conversion(kind,value,root=Path('build/base_ota')):
     data=(Path(root)/'lib/libzkgui.so').read_bytes()
     if hashlib.sha256(data).hexdigest()!=GUI_SHA:raise ValueError('Unknown GUI build')

@@ -1,0 +1,10 @@
+{
+  "sources": {
+    "carplay_speed_runtime.c": "d454fcad099302ac3124504a1fe4ac4dc2ae1d020282c6c08cf13f5bb3c97ffa",
+    "carplay_speed_sender.c": "4533e8fd702b65435a9604a60ce27e3ccf8630714771573fcd1c367da3ae30f4",
+    "carplay_speed_sender.h": "3cea8c029f1ee0b3cab66cfa81c82ed8e80564e23f0c9b13181b71cb33d5d952",
+    "carplay_speed_ipc.h": "be3eeb8ae82db1a098bfa7e81b59b5aa418fdb5211a9889cbee176ddf373ea28"
+  },
+  "sha256": "93a48feaf853e3b67b78932208a60d60ab5077bc08b85c4313199165a408aa37",
+  "compile_log": ""
+}

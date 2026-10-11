@@ -17,7 +17,7 @@ SESSION_SITES = ((0x65cc,19),(0x14064,20),(0x6880,21),
                  (0x6ec4,22),(0x109a0,23))
 
 
-def apply(data, *, callback_trace=False, route_trace=False, session_trace=False):
+def apply(data, *, callback_trace=False, route_trace=False, session_trace=False, speed_runtime=False):
     e = Elf(data)
     assert data[0x13fa8:0x13fac] == bytes.fromhex('f0472de9')
     assert e.u32(0x1407c) == 0xe594300c
@@ -46,6 +46,10 @@ def apply(data, *, callback_trace=False, route_trace=False, session_trace=False)
         for (site,_),word in zip(SESSION_SITES,(0xe594311c,0xe2502000,0xe5943008,0xe284500c,0xe5d52020)):
             assert e.u32(site)==word,(hex(site),hex(e.u32(site)))
         sites += SESSION_SITES
+    if speed_runtime:
+        # Runtime wrapper owns the actual call/return pair; leave every other
+        # passive probe unchanged. Default r36 remains byte-identical.
+        sites=tuple((site,tag) for site,tag in sites if tag not in (9,10))
     index, ph = max(((i, p) for i, p in enumerate(e.phdrs()) if p[0] == 1),
                     key=lambda item: item[1][1] + item[1][4])
     # Do not collide with the original segment's BSS: materialize it first.

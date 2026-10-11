@@ -31,7 +31,7 @@ def button(wid,caption,text,x,y,w=290,h=50):
                 backgroundColor=-1,colorTab={'color0':16777215},picTab={'pic0':'id6/r19/button.png','pic1':'id6/r19/button-selected.png'})
 
 
-def prepare(source,dest,out,originals,helper,*,preview_only=False):
+def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=None):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
     if not preview_only and b'ID6-R28-EVENT-TRACE-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
@@ -199,7 +199,11 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False):
         assert (dest/'lib/libiap.so').read_bytes()==pristine
         traced,_=trace_location(pristine,callback_trace=b'ID6-R32-LOCATION-CALLBACK-1' in helper.read_bytes(),
                                route_trace=b'ID6-R34-CARPLAY-ROUTES-1' in helper.read_bytes(),
-                               session_trace=b'ID6-R36-IAP-SESSION-METADATA-1' in helper.read_bytes())
+                               session_trace=b'ID6-R36-IAP-SESSION-METADATA-1' in helper.read_bytes(),
+                               speed_runtime=speed_runtime is not None)
+        if speed_runtime is not None:
+            from mods.carplay_speed_patch import apply as patch_speed
+            traced,_=patch_speed(traced,Path(speed_runtime).read_bytes())
         (dest/'lib/libiap.so').write_bytes(traced)
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
     coverage=[]

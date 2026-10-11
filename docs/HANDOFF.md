@@ -1,5 +1,48 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-11 r37 속도 송신 실제 앱 연결 / 설치 후보 (최신):**
+> [연결 경로와 실차 확인](id6-r37-speed-integration.md),
+> [MCU/CAN 센서 재조사](coprocessor-sensor-audit-2026-10-11.md),
+> [릴리스 검증](../releases/id6-v5-r37/verification.json).
+> 사용자가 실제 P→R→D를 확인: D0/4354의34=P,32=R,33=D.31은 미확인으로 차단.
+> 검증된 D0/4355 km/h→고정32byte IPC→원본 CarPlay owner-loop→FFFB 송신 연결.
+> 원본 identity를 보존해 speed-only 광고; 같은 세션의 명시적 FFFA/4 요청 때만 최대1Hz.
+> GNSS 없어도 차량 속도는 전송 후보. 아이폰 수신/내비 활용은 아직 실차 미검증.
+> UI와 나머지2143파일 r36 동일; libiap/native helper만 변경. Linux/kernel/2145hash 통과.
+> IMG20,410,940bytes, 제한20,689,468bytes, SHA83d9d294...9c95.
+> codex/id6-r37-release-20261011 / id6-v5-r37. main 변경·자동 플래시 없음.
+> GNSS fix/lost·독립 조도 공급원은 여전히 미식별. CAN0%/조도 전환 해결 주장 금지.
+> 아래 '미설치/새 IMG 없음'은 이전 코어 개발 시점의 역사 기록이며 r37에 의해 대체됨.
+
+> **2026-10-11 터널 단서 / 속도 프레임 브리지 (미설치):**
+> [GNSS 재조사와 연결 범위](tunnel-signal-and-speed-bridge-2026-10-11.md).
+> 최신 r36 inventory에서 실제 GNSS fix/lost 공급원 미식별. DMSDP GPS 코드는 발견했지만
+> 차량 센서 또는 CarPlay 아이폰 수신으로 확정하지 않음. 8D+주행만으론 터널 확정 불가.
+> native owner_vehicle가 validated channel5/D0/4355만 기존 sender로 연결.
+> 실제 owner-loop/IPC/PRND 미설치, 새 IMG 없음. 300초 지연·연속 터널 예외 기록.
+
+> **2026-10-11 속도-only 광고 패킷 구현 (미설치):**
+> [구현과 설치 조건](carplay-speed-advertisement-2026-10-11.md).
+> native1D01 rewriter: 원본 identity 보존, component22/sub20 및 FFFB/FFFA/FFFC 추가.
+> GPS17/18 미광고, 기존22/길이오류/중복/버퍼충돌 거부, source/owner proof 없으면 차단.
+> Ubuntu sanitizer/ARM137시험 통과. build/carplay-speed-core-a0228dfa/libid6speed.so.
+> 실제 app hook/기어 공급원/식별 승인/아이폰 속도 수신 미확인. 새 IMG 없음, r36 유지.
+
+> **2026-10-11 CarPlay owner 연결 코드 / 이전 queue 분석 정정:**
+> [원본 실행 근거와 남은 작업](carplay-owner-integration-2026-10-11.md).
+> ReceiveIAPTransportReady22a48→mode3/Create→CP state462cc+4→delegate22d0c→SendiAPMessage.
+> 별도 bootstrap state462d4와 구분. SendiAPMessage 원본11484/14790은 bytes를 복사한다.
+> 기존 상수 constructor mock의 "버퍼 무시" 결론 폐기. owner-thread/lifecycle C adapter 추가.
+> Ubuntu/ARM 원본 mock queue 검증이며 실제 앱 hook/광고/기어 공급원/실기 송신은 미완료.
+> 새 IMG 없음. 현재 r36 유지; CAN0%/독립조도 미해결. 아래 역사 기록보다 이 정정이 우선.
+
+> **2026-10-10 native 속도 송신 코어 구현 (미설치):** [구현/근거/다음 연결 작업](carplay-native-speed-core-2026-10-10.md).
+> C PASCD/FFFB packet + 요청/start/stop/reconnect/최신성/콜백 호출. Ubuntu sanitizer 및 ARM 실행,
+> pinned 원본 raw API를 통한 mock 송신 검증. 실제 vendor event-loop/광고/기어/물리단위 연결 미완료.
+> 새 IMG/실기 송신 없음. r36 tag19는 mode가 아니라 config+110필드로 PC decoder 정정.
+> tag21/22 object+e8가 실제 mode 입력(config+40)이다. raw enum/WiFi 의미는 미확정.
+> CAN 보관 MCU 상위4C dispatch도50/01 중계 확인; 앱 명령 수정 근거 없음. CAN0%/조도 미해결.
+
 > **2026-10-10 r36 세션 진단 후보:** [추가값/검증](id6-r36-session-diagnostics.md).
 > Create/Start/Destroy bounded mode·delegate 존재, location parent sessionbyte·callback,
 > control transport sessionbyte 추가. 좌표/포인터/인증bytes/센서송신 없음.
