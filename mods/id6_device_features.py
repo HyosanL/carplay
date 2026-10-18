@@ -38,7 +38,7 @@ def patch(data,pristine,screen,dispatch):
             b.I('bl #@dispatch');b.I('str r0, [sp]');b.I('pop {r0-r4, pc}')
             b.L(kind+'_legacy')
         ids=({800020:20,800021:1,800022:2} if category=='settings' else
-             {800050:30,800051:31} if category=='main' else {22005+i:100+i for i in range(6)})
+             {800050:30,800051:31,800052:41} if category=='main' else {22005+i:100+i for i in range(6)})
         if category=='vehicle_radio':ids.update({22040+i:100+i for i in range(6)})
         if category=='vehicle':ids[800080]=22
         for wid,action in ids.items():
@@ -48,7 +48,7 @@ def patch(data,pristine,screen,dispatch):
         b.I(f'b #@{kind}_continue')
         for wid,action in ids.items():
             b.L(f'{kind}_{wid}');b.I('ldr r1, [sp]');b.I(f'mov r0, #{action}');b.I('bl #@dispatch')
-            if category=='main':
+            if category=='main' and action in (30,31):
                 b.I('cmp r0, #0');b.I(f'beq #@{kind}_{wid}_done')
                 b.G(2,'mainG');b.I(f'mov r1, #{0 if action==30 else 3}')
                 b.I('str r1, [r2, #220]');b.I('ldr r0, [r2, #0x7c]')

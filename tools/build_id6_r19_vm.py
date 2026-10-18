@@ -28,24 +28,26 @@ LIMIT=20689468
 
 def build(host,port,user,password,revision='r28'):
     os.chdir(ROOT)
-    if revision not in ('r28','r29','r30','r31','r32','r33','r34','r35','r36','r37'):raise ValueError('Unsupported release revision')
+    if revision not in ('r28','r29','r30','r31','r32','r33','r34','r35','r36','r37','r38'):raise ValueError('Unsupported release revision')
     runtime=None
-    if revision=='r37':
+    if revision in ('r37','r38'):
         from tools.build_carplay_runtime import build as build_runtime
         runtime=build_runtime()/'runtime.so'
         env=dict(os.environ,ID6_SPEED_RUNTIME_SO=str(runtime))
         subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_speed_runtime.py','-q'],check=True,env=env)
-    if revision in ('r35','r36','r37'):
+    if revision in ('r35','r36','r37','r38'):
         # In particular, compare original/replayed stacks and the whole identity
         # TLV function. Packaging tests alone missed the r34 fp omission.
         subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_route_trace.py',
             'tests/test_carplay_location_trace.py','tests/test_carplay_location_bridge.py',
             'tests/test_carplay_evidence.py','tests/test_carplay_navigation_audio.py',
             'tests/test_vehicle_signal_inventory.py','tests/test_native_id6_patch.py','-q'],check=True)
-    if revision in ('r36','r37'):
+    if revision in ('r36','r37','r38'):
         subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_session_trace.py',
             'tests/test_iap_control_sender.py','tests/test_iap_session_delegate.py',
             'tests/test_vehicle_signal_routes.py','tests/test_carplay_vehicle_route.py','-q'],check=True)
+    if revision=='r38':
+        subprocess.run([sys.executable,'-m','pytest','tests/test_id6_r38.py','-q'],check=True)
     run='id6-'+revision+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]
     local=ROOT/'build'/run;local.mkdir()
     client=paramiko.SSHClient()
@@ -74,17 +76,20 @@ def build(host,port,user,password,revision='r28'):
         remote=home+'/Shared/'+run
         execute('mkdir -p '+shlex.quote(remote+'/mods/vendor')+' '+shlex.quote(remote+'/tools')+' '+shlex.quote(remote+'/tests'))
         s=client.open_sftp()
-        for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','tests/native_id6_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh'):
+        for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/id6_home_ui.h','tests/native_id6_harness.c','tests/native_home_ui_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh'):
             with s.file(remote+'/'+name,'wb') as f:f.write((ROOT/name).read_bytes().replace(b'\r\n',b'\n'))
         execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-r19-test.XXXXXX)"')
+        if revision=='r38':
+            execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_home_ui_harness.c -o home-ui-test && ./home-ui-test')
         execute('bash '+shlex.quote(remote+'/tools/build_id6_native.sh')+' '+shlex.quote(remote+'/libid6native.so'))
         helper=local/'libid6native.so';s.get(remote+'/libid6native.so',str(helper))
-        if revision in ('r35','r36','r37'):
+        if revision=='r38':assert b'ID6-R38-HOME-UI-1' in helper.read_bytes()
+        if revision in ('r35','r36','r37','r38'):
             assert b'ID6-R35-CARPLAY-STACK-FIX-1' in helper.read_bytes()
             assert b'ID6-R34-CARPLAY-ROUTES-1' in helper.read_bytes()
         if revision=='r36':assert b'ID6-R36-IAP-SESSION-METADATA-1' in helper.read_bytes()
         tree=local/'candidate-tree';out=local/'previews'
-        prepare(ROOT/'build/id6-r18-three-tree',tree,out,ROOT/'build/nbt-id6-original-inspection',helper,speed_runtime=runtime)
+        prepare(ROOT/'build/id6-r18-three-tree',tree,out,ROOT/'build/nbt-id6-original-inspection',helper,speed_runtime=runtime,home_polish=revision=='r38')
         if revision=='r35':
             assert b'ID6-R36-IAP-SESSION-METADATA-1' not in helper.read_bytes(), 'Current helper requires r36 build'
             assert hashlib.sha256((tree/'lib/libiap.so').read_bytes()).hexdigest()=='4231fca11b50e4e28751238bd352198cf490f3c260d64f1cf00cc63043de1c87'
@@ -94,7 +99,7 @@ def build(host,port,user,password,revision='r28'):
                 callback_trace=True,route_trace=True,session_trace=True)
             assert (tree/'lib/libiap.so').read_bytes()==expected
             assert hashlib.sha256(expected).hexdigest()=='f80d727159c6e6185ae1be2ae959e001f6895ba89e0f6813648e624778e40c9b'
-        if revision=='r37':
+        if revision in ('r37','r38'):
             from mods.carplay_location_trace import apply as trace_iap
             from mods.carplay_speed_patch import apply as patch_speed
             traced,_=trace_iap((ROOT/'build/base_ota/lib/libiap.so').read_bytes(),callback_trace=True,route_trace=True,session_trace=True,speed_runtime=True)
@@ -118,6 +123,8 @@ def build(host,port,user,password,revision='r28'):
         manifest['revision']=revision+'-device-candidate'
         manifest['native_helper_source_sha256']=hashlib.sha256((ROOT/'mods/native_id6.c').read_bytes().replace(b'\r\n',b'\n')).hexdigest()
         manifest['native_helper_source_encoding']='UTF-8; LF normalized before Ubuntu compilation'
+        manifest['native_helper_sources_sha256']={name:hashlib.sha256((ROOT/name).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+            for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/id6_home_ui.h')}
         manifest['native_helper_sha256']=hashlib.sha256(helper.read_bytes()).hexdigest()
         if runtime:
             manifest['carplay_speed_runtime_sha256']=hashlib.sha256(runtime.read_bytes()).hexdigest()
@@ -153,6 +160,6 @@ def build(host,port,user,password,revision='r28'):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=2222);p.add_argument('--user',default='user')
-    p.add_argument('--revision',choices=('r28','r29','r30','r31','r32','r33','r34','r35','r36','r37'),default='r28')
+    p.add_argument('--revision',choices=('r28','r29','r30','r31','r32','r33','r34','r35','r36','r37','r38'),default='r28')
     a=p.parse_args();password=os.environ.get('ID6_VM_PASSWORD') or getpass.getpass('Ubuntu SSH password: ')
     build(a.host,a.port,a.user,password,a.revision)

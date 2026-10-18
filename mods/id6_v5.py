@@ -99,7 +99,7 @@ def previews(tree,out):
         '21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.\n',encoding='utf-8')
 
 
-def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False):
+def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False):
     original=(OTA_TREE/'lib/libzkgui.so').read_bytes()
     screen=patch(original,diag=True,menu=True,diagnostic_commands=commands(),screen_v5=True,screen_native=native_helper,main_indices=main_indices)
     data=screen.data
@@ -117,6 +117,10 @@ def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=
         from mods.event_trace import apply as event_trace
         data,_=event_trace(data,dispatcher)
     data,_=gauge_patch(data)
+    if home_polish:
+        if dispatcher is None:raise ValueError('UI polish requires native dispatcher')
+        from mods.id6_home_polish import patch as polish
+        data,_=polish(data,original,dispatcher)
     return data
 
 

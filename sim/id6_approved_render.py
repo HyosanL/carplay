@@ -6,7 +6,7 @@ from sim.id6_render import native
 from zkfw import ftu
 
 
-def home(tree,menu_id=30001,page=0,focus='touch'):
+def home(tree,menu_id=30001,page=0,focus='touch',connected=None):
     ui=tree/'ui'; doc=ftu.decode(ui/'main.ftu').data
     n=next(n for n in old.walk(doc) if n.get('id')==menu_id)
     bg=next(n for n in old.walk(doc) if n.get('caption')=='HomeBgWindow')['backgroundPic']
@@ -28,8 +28,17 @@ def home(tree,menu_id=30001,page=0,focus='touch'):
         pad=n['iconTextPadding']
         d.text((x+pad['left'],y+pad['top']),item['text'],font=old.font(n['fontSize']),fill=old.INK)
         if i==0 and focus=='idrive':
-            overlay=ui/('id6/r19/home-focus.png' if menu_id==30001 and (ui/'id6/r19/home-focus.png').exists() else 'HomePage/home_right_biao.png')
-            stage.alpha_composite(Image.open(overlay).convert('RGBA'),(x,y))
+            if (ui/'id6/r38/focus.png').exists():
+                pic=Image.open(ui/'id6/r38/focus.png').convert('RGBA')
+                stage.alpha_composite(pic.resize((iw,round(62*p['height']/(570 if menu_id==30001 else 470))),Image.Resampling.LANCZOS),(x,y))
+            else:
+                overlay=ui/('id6/r19/home-focus.png' if menu_id==30001 and (ui/'id6/r19/home-focus.png').exists() else 'HomePage/home_right_biao.png')
+                stage.alpha_composite(Image.open(overlay).convert('RGBA'),(x,y))
+    if menu_id==30001 and page==0 and connected in ('carplay','android-auto'):
+        shortcut=next((c for c in old.walk(doc) if c.get('id')==800052),None)
+        if shortcut:
+            a=shortcut['position'];pic=Image.open(ui/f'id6/r38/shortcut-{connected}.png').convert('RGBA')
+            stage.alpha_composite(pic.resize((a['width'],a['height']),Image.Resampling.LANCZOS),(a['left'],a['top']))
     if menu_id==30001 and page==0:
         control=next((c for c in old.walk(doc) if c.get('id')==800040),None)
         if control and control.get('caption')=='ID6VehicleImage':

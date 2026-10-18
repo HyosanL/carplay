@@ -16,7 +16,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -88,6 +88,7 @@ static int append(char *d,size_t cap,const char *a,const char *b) {
     size_t n=length(a),m=length(b);if(n+m+1>cap)return 0;
     for(size_t i=0;i<n;i++)d[i]=a[i];for(size_t i=0;i<=m;i++)d[n+i]=b[i];return 1;
 }
+#include "id6_home_ui.h"
 static int init(resolver r) {
     if(resolve)return 1;
 #define LOAD(var,name) var=(void *)r(0,name);if(!var)return 0
@@ -120,7 +121,7 @@ static int init(resolver r) {
     p_opendir=(void *)r(0,"opendir");p_readdir=(void *)r(0,"readdir");p_closedir=(void *)r(0,"closedir");
     p_errno=(void *)r(0,"__errno_location");
 #undef LOAD
-    resolve=r;return 1;
+    id6_ui_init(r);resolve=r;return 1;
 }
 static int write_file(const char *path,const void *data,size_t size) {
     int fd=p_open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
@@ -566,7 +567,7 @@ static int refresh_vehicle(void *activity) {
     int home=is_visible(slide),page=current_page(slide);
     if(visible){void *left=find_control(activity,800050),*right=find_control(activity,800051);
         if(left)visible(left,home&&page==1);if(right)visible(right,home&&page==0);}
-    return 1;
+    id6_ui_refresh(activity);return 1;
 }
 static const char *vehicle_layout(const char *original) {
     static char layout[128];
@@ -586,6 +587,8 @@ static const char *vehicle_layout(const char *original) {
 __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
+    if(action==41)return id6_ui_open(activity);
+    if(action==42)return id6_ui_focus(activity);
     if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
@@ -613,7 +616,7 @@ int id6_native(unsigned action,void *activity,resolver r) {
         if(visible){void *models=find_control(activity,110021);if(models)visible(models,1);}
         chooser_ready=1;return 1;}
     if(action>=100&&action<100+MODEL_COUNT)return select_vehicle(action-100,activity);
-    if(action==10||action==12){if(action==12)background_key=-1;return refresh_vehicle(activity);}
+    if(action==10||action==12){if(action==12){background_key=-1;id6_ui_resume();}return refresh_vehicle(activity);}
     if(action==30||action==31){
         if(!activity||!find_control||!is_visible||!current_page||!turn_prev||!turn_next)return 0;
         void *slide=find_control(activity,30001);

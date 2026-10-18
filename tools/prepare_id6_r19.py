@@ -31,7 +31,7 @@ def button(wid,caption,text,x,y,w=290,h=50):
                 backgroundColor=-1,colorTab={'color0':16777215},picTab={'pic0':'id6/r19/button.png','pic1':'id6/r19/button-selected.png'})
 
 
-def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=None):
+def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=None,home_polish=False):
     if dest.exists() or out.exists():raise FileExistsError('Fresh output required')
     if not preview_only and b'ID6-R28-EVENT-TRACE-1' not in helper.read_bytes():
         raise ValueError('Build the current native helper first; old r16/r18 helper is not sufficient')
@@ -191,7 +191,11 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
         for selected in (False,True):
             im=row((320,50),selected);im.alpha_composite(contained(Image.open(ui/f'id6/vehicles/{model}.png').convert('RGBA'),(200,48)),(5,0))
             im.convert('RGB').save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.jpg',quality=94,subsampling=0,optimize=True)
-    (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True,diagnostic_events=True))
+    polish_report=None
+    if home_polish:
+        from mods.id6_r38_ui import apply as polish_ui
+        polish_report=polish_ui(dest,originals)
+    (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True,diagnostic_events=True,home_polish=home_polish))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
     if b'ID6-R31-LOCATION-METADATA-1' in helper.read_bytes():
         from mods.carplay_location_trace import apply as trace_location
@@ -206,6 +210,11 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
             traced,_=patch_speed(traced,Path(speed_runtime).read_bytes())
         (dest/'lib/libiap.so').write_bytes(traced)
     previews(dest,out);native(dest,'bg',language='ko_KR',font_fn=ko_font).save(out/'vehicle-selector.png')
+    if home_polish:
+        for family in ('carplay','android-auto'):
+            home(dest,connected=family).save(out/f'home-connected-{family}.png')
+        for menu,name in ((30003,'navigation'),(30002,'connections'),(30004,'media')):
+            home(dest,menu,focus='idrive').save(out/f'{name}-idrive.png')
     coverage=[]
     for path in sorted(ui.glob('*.ftu')):
         if '_' in path.stem or path.stem=='main' or path.stem.endswith('-color'):continue
@@ -230,6 +239,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
                   background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 94, chroma subsampling 0, restart rows 1; source PNG audit retained',
                   tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()})
     if preview_only:manifest['release_blockers']=['Current native helper not Linux compiled', 'UI draft is not a flashable release']
+    if home_polish:manifest['r38_ui']=polish_report
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
     print(out.resolve())
 

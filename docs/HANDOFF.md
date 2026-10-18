@@ -1,5 +1,16 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-19 r38 실차 UI 피드백 수정:** [변경/검증 범위](id6-r38-home-polish.md).
+> 홈/하위 메뉴 조그 선택 좌표 동기화, 뒤로 glyph 확대, 연결된 CarPlay/AA의 홈 바로가기,
+> 순정 car6종 root 배경 복원. 속도용 libiap은 r37 동일. 새43개 ARM/UI 시험 및 Ubuntu
+> native UI harness 검증. 실기 테두리·회색 바 해소/AA 동작은 설치 후 확인 필요.
+> codex/id6-r38-release-20261019 / id6-v5-r38; 최종 IMG 수치·해시는 해당 릴리스 verification 참조.
+> CAN0%/독립 조도 미해결. 보관 CAN 분석과 설치 CAN44의 동일성을 혼동하지 않는다.
+
+> **2026-10-12 PSdZData 용량 정리:** 사용자 요청으로 Downloads의137.7GB Full7z만
+> 영구 삭제. 2719/2720 BIN/XML 원본4개, 원본 추출 리소스, UI/IMG 모두 보존.
+> 원본 SHA 대조 및193개 UI/추출 시험 통과. [보존 위치/삭제 기록](psdzdata-local-extraction.md).
+
 > **2026-10-11 r37 속도 송신 실제 앱 연결 / 설치 후보 (최신):**
 > [연결 경로와 실차 확인](id6-r37-speed-integration.md),
 > [MCU/CAN 센서 재조사](coprocessor-sensor-audit-2026-10-11.md),

@@ -1,0 +1,54 @@
+mkdir -p /home/user/Shared/id6-r38-20261019-004850-8f7b39/mods/vendor /home/user/Shared/id6-r38-20261019-004850-8f7b39/tools /home/user/Shared/id6-r38-20261019-004850-8f7b39/tests
+
+cd /home/user/Shared/id6-r38-20261019-004850-8f7b39 && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-r19-test.XXXXXX)"
+tests/native_id6_harness.c: In function ‘main’:
+tests/native_id6_harness.c:183:35: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  183 |     char location_status[256]={0};fread(location_status,1,sizeof(location_status)-1,f);fclose(f);
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:186:31: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  186 |     char can_report[2048]={0};fread(can_report,1,sizeof(can_report)-1,f);fclose(f);
+      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:192:27: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  192 |     char events[8192]={0};fread(events,1,sizeof(events)-1,f);fclose(f);
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK
+
+cd /home/user/Shared/id6-r38-20261019-004850-8f7b39 && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_home_ui_harness.c -o home-ui-test && ./home-ui-test
+NATIVE_HOME_UI_TESTS_OK
+
+bash /home/user/Shared/id6-r38-20261019-004850-8f7b39/tools/build_id6_native.sh /home/user/Shared/id6-r38-20261019-004850-8f7b39/libid6native.so
+ID6_NATIVE_HELPER_BUILD_OK
+
+mkdir /home/user/Shared/id6-r38-20261019-004850-8f7b39/source-tree && tar --no-same-owner -xf /home/user/Shared/id6-r38-20261019-004850-8f7b39/tree.tar -C /home/user/Shared/id6-r38-20261019-004850-8f7b39/source-tree
+
+sudo -S -p '' bash /home/user/Shared/id6-r38-20261019-004850-8f7b39/tools/build_canbus_diag_vm.sh /home/user/Shared/id6-r38-20261019-004850-8f7b39/source-tree /home/user/Shared/id6-r38-20261019-004850-8f7b39/UI-ID6-r38.sqfs
+Build workspace retained for inspection: /tmp/canbus-diag.BgUQPz
+Parallel mksquashfs: Using 2 processors
+Creating 4.0 filesystem on /tmp/canbus-diag.BgUQPz/out.sqfs, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, xz compressed, data block size 131072
+	compressed data, compressed metadata, compressed fragments,
+	compressed xattrs, compressed ids
+	duplicates are removed
+Filesystem size 19944.75 Kbytes (19.48 Mbytes)
+	43.53% of uncompressed filesystem size (45815.50 Kbytes)
+Inode table size 14390 bytes (14.05 Kbytes)
+	20.13% of uncompressed inode table size (71474 bytes)
+Directory table size 18584 bytes (18.15 Kbytes)
+	30.97% of uncompressed directory table size (60015 bytes)
+Number of duplicate files found 97
+Number of inodes 2196
+Number of files 2148
+Number of fragments 122
+Number of symbolic links 0
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 48
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+032d93949aced3cdbb941db3e174c2b64cfa366d39bf176c145ad14607992aae  /home/user/Shared/id6-r38-20261019-004850-8f7b39/UI-ID6-r38.sqfs
