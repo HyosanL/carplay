@@ -64,6 +64,15 @@ static void *lookup(void *h,const char *name) {
     if(!strcmp(name,"_ZN10ZKTextView7setTextEPKc"))return set_message;
     return dlsym(h,name);
 }
+static void vehicle_frame(unsigned channel,unsigned type,const unsigned char *payload,unsigned size,int checksum_ok) {
+    unsigned char p[64]={0xaa,0x55,0,0};assert(size+6<=sizeof(p));
+    p[3]=(unsigned char)(size+2);p[4]=(unsigned char)type;
+    unsigned sum=p[3]+p[4];
+    for(unsigned i=0;i<size;i++){p[5+i]=payload[i];sum+=payload[i];}
+    p[5+size]=(unsigned char)(-sum+(checksum_ok?0:1));
+    uintptr_t args[]={channel,(uintptr_t)p,size+6,0};
+    id6_native(25,args,lookup);
+}
 int main(int argc,char **argv) {
     assert(argc==2);root=argv[1];char p[2048];
     const char *dirs[]={"/tmp","/data","/proc","/mnt","/mnt/extsd","/mnt/usb1","/media","/media/USB space",
@@ -130,6 +139,28 @@ int main(int argc,char **argv) {
     id6_native(25,speed_args,lookup);assert(speed_value.sequence==before_speed);
     gear_speed[7]=0x31;gear_speed[8]=0x63;speed_args[1]=(uintptr_t)gear_speed;
     id6_native(25,speed_args,lookup);assert(!speed_value.valid&&!id6_confirmed_gear(speed_value.gear));
+    assert(serial_device_opens==0);
+    /* Experimental source: checksum-valid channel5 only; preserve the real
+     * arrival time of steering, never refresh it from speed or log polling. */
+    unsigned char yaw_gear[]={0x43,0x54,0x33},yaw_angle[]={0x11,0x02,0x22},yaw_speed[]={0x43,0x55,36};
+    vehicle_frame(5,0xd0,yaw_gear,3,1);
+    yaw_have_write=0;vehicle_frame(5,0xd0,yaw_angle,3,1);
+    yaw_have_write=0;vehicle_frame(5,0xd0,yaw_speed,3,1);
+    struct id6_yaw_snapshot yaw_snapshot;
+    f=test_fopen(ID6_YAW_IPC_PATH,"rb");assert(f);
+    assert(fread(&yaw_snapshot,1,sizeof(yaw_snapshot),f)==sizeof(yaw_snapshot));fclose(f);
+    assert(yaw_snapshot.magic==ID6_YAW_IPC_MAGIC&&yaw_snapshot.flags==7);
+    assert(yaw_snapshot.word==546&&yaw_snapshot.kmh==36&&yaw_snapshot.gear==0x33);
+    unsigned real_angle_time=yaw_value.angle_ms,real_sequence=yaw_value.sequence;
+    yaw_angle[2]=0x23;
+    vehicle_frame(4,0xd0,yaw_angle,3,1);vehicle_frame(5,0xd0,yaw_angle,3,0);
+    assert(yaw_value.angle_ms==real_angle_time&&yaw_value.sequence==real_sequence);
+    monotonic_shift++;yaw_have_write=0;vehicle_frame(5,0xd0,yaw_speed,3,1);
+    assert(yaw_value.angle_ms==real_angle_time&&yaw_value.speed_ms-real_angle_time>=1000);
+    yaw_gear[2]=0x31;vehicle_frame(5,0xd0,yaw_gear,3,1);
+    assert(yaw_value.flags==0&&!yaw_value.angle_ms&&!yaw_value.speed_ms);
+    yaw_gear[2]=0x32;vehicle_frame(5,0xd0,yaw_gear,3,1);
+    assert(yaw_value.flags==1&&!yaw_value.angle_ms&&!yaw_value.speed_ms);
     assert(serial_device_opens==0);
     assert(id6_native(1,0,lookup)==1);assert(id6_native(3,0,lookup)==1);
     unsigned char packet[]={0x10,0x04,0x00};

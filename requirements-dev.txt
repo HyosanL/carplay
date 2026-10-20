@@ -2,3 +2,6 @@
 unicorn==2.1.1
 keystone-engine==0.9.2
 capstone==5.0.9
+# Offline steering/yaw simulation only; never copied into the device image.
+numpy>=1.26
+matplotlib>=3.8

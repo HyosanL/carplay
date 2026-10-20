@@ -13,10 +13,11 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include "carplay_speed_ipc.h"
+#include "carplay_yaw_ipc.h"
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1;ID6-R41-YAW-EXPERIMENT-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -137,7 +138,7 @@ static void location_start(void){
     uint32_t token=(uint32_t)started_monotonic+(++location_session)*1000003u;
     const char *message="location capture unavailable: unlink or file initialization failed\n";
     if(p_unlink&&write_file("/tmp/id6-location.bin","",0)&&write_file("/tmp/id6-link.capture",&token,4))
-        message="location metadata capture enabled;r36 session metadata;r35 corrected stack replay;location1024+route256+session128 records/process/session;22KiB total;no pointers/payload/coordinates/auth bytes;no sensor injection\n";
+        message="location metadata capture enabled;r36 session metadata;r35 corrected stack replay;location1024+route256+session128 records/process/session;22KiB total;no pointers/payload/coordinates/auth bytes;experimental yaw has separate status\n";
     write_file("/tmp/id6-location.status",message,length(message));
 }
 static void event(const char *kind,const char *text) {
@@ -163,8 +164,38 @@ static struct id6_speed_snapshot speed_value;
 static volatile int speed_busy;
 static unsigned speed_write_ms;
 static int speed_have_write;
+static struct id6_yaw_snapshot yaw_value;
+static unsigned yaw_write_ms,yaw_have_write;
+static void yaw_frame(unsigned kind,const unsigned char *p,unsigned n,unsigned ms) {
+    if(!ms||kind!=0xd0||n!=3)return;
+    unsigned invalidate=0;
+    if(p[0]==0x11){
+        yaw_value.word=((unsigned)p[1]<<8)|p[2];yaw_value.angle_ms=ms;
+        if(yaw_value.word&&yaw_value.word<1080)yaw_value.flags|=4;
+        else {yaw_value.flags&=~4u;invalidate=1;}
+    }else if(p[0]==0x43&&p[1]==0x54){
+        /* Do not carry steering/speed from the previous direction across a
+         * gear change. Repeated same-gear heartbeats must not starve yaw. */
+        if(yaw_value.gear!=p[2]){yaw_value.flags=0;yaw_value.speed_ms=yaw_value.angle_ms=0;invalidate=1;}
+        yaw_value.gear=p[2];
+        if(id6_confirmed_gear(p[2]))yaw_value.flags|=1;
+        else {yaw_value.flags&=~1u;invalidate=1;}
+    }else if(p[0]==0x43&&p[1]==0x55){
+        yaw_value.kmh=p[2];yaw_value.speed_ms=ms;yaw_value.flags|=2;
+    }else return;
+    if(!invalidate&&yaw_have_write&&ms>=yaw_write_ms&&ms-yaw_write_ms<100)return;
+    if(!p_open||!p_write||!p_close||!p_rename)return;
+    yaw_value.magic=ID6_YAW_IPC_MAGIC;yaw_value.sequence++;yaw_value.ms=ms;
+    if(!yaw_value.producer)yaw_value.producer=ms;
+    int fd=p_open(ID6_YAW_IPC_PATH ".new",O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+    if(fd<0)return;
+    int ok=p_write(fd,&yaw_value,sizeof(yaw_value))==(ssize_t)sizeof(yaw_value);
+    if(p_close(fd))ok=0;
+    if(ok&&p_rename(ID6_YAW_IPC_PATH ".new",ID6_YAW_IPC_PATH)==0){yaw_write_ms=ms;yaw_have_write=1;}
+}
 static void speed_frame(unsigned kind,const unsigned char *p,unsigned n) {
     unsigned ms=(unsigned)monotonic_ms();
+    yaw_frame(kind,p,n,ms);
     if(!ms||kind!=0xd0||n!=3||p[0]!=0x43)return;
     if(p[1]==0x54){speed_value.gear=p[2];speed_value.valid=0;speed_have_write=0;}
     else if(p[1]==0x55){speed_value.kmh=p[2];speed_value.ms=ms;
@@ -224,7 +255,7 @@ static int can_reset(void){
 }
 static int trace(unsigned action,const uintptr_t *a) {
     /* Independent of diagnostic gate. Check framing/checksum before publishing
-     * only the fixed speed/gear snapshot; no raw UART or CAN injected. */
+     * fixed speed/gear and experimental steering snapshots; no raw UART or CAN injected. */
     if(action==25&&a&&a[0]==5&&a[1]&&a[2]<=4096){
         if(!__sync_lock_test_and_set(&speed_busy,1)){
             can_observe(&speed_rx,(const unsigned char *)a[1],a[2],2);
@@ -451,6 +482,8 @@ static int export_volume(const char *mount) {
     }
     append(path,sizeof(path),dir,"/id6-rx.previous.log");copy_file("/tmp/id6-rx.previous.log",path,4194304);
     append(path,sizeof(path),dir,"/carplay-speed.status");copy_file("/tmp/id6-carplay-speed.status",path,32);
+    append(path,sizeof(path),dir,"/carplay-yaw.status");copy_file(ID6_YAW_STATUS_PATH,path,80);
+    append(path,sizeof(path),dir,"/vehicle-yaw.bin");copy_file(ID6_YAW_IPC_PATH,path,sizeof(struct id6_yaw_snapshot));
     /* No COMPLETE file: this fixed latest snapshot is never a rotating export.
      * STATUS says whether recording/timeout/manual stop; RX may be empty.
      */

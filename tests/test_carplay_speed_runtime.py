@@ -22,7 +22,8 @@ def rig():
     patched,labels=apply(traced,Path(path).read_bytes());c=SoCore(patched)
     c.uc.reg_write(reg.UC_ARM_REG_CP_REG,(15,0,0,1,0,0,2,0xf00000))
     c.uc.reg_write(reg.UC_ARM_REG_FPEXC,0x40000000)
-    env={'tid':100,'ms':1000,'snapshot':None,'status':None,'files':{},'sent':[],'syscalls':[]}
+    env={'tid':100,'ms':1000,'snapshot':None,'status':None,'files':{},'sent':[],'syscalls':[],
+         'yaw_snapshot':None,'yaw_status':None,'transport_return':0}
     ctx,parent,packet,out=[SCRATCH+i for i in (256,1024,2048,8192)]
     def w(p,v):c.uc.mem_write(p,struct.pack('<I',v))
     w(ctx,parent);w(ctx+0x48,BASE+0x13ee0);w(parent+0xe8,3)
@@ -36,11 +37,16 @@ def rig():
             name=bytes(uc.mem_read(a,100)).split(b'\0',1)[0].decode()
             if name.endswith('vehicle-speed.bin'):result=20 if env['snapshot'] else -2
             elif name.endswith('carplay-speed.status'):result=21
+            elif name.endswith('vehicle-yaw.bin'):result=22 if env['yaw_snapshot'] else -2
+            elif name.endswith('carplay-yaw.status'):result=23
             else:raise AssertionError(name)
         elif n==3:
-            assert a==20 and d==32;uc.mem_write(b,env['snapshot']);result=32
+            assert (a,d) in ((20,32),(22,48))
+            data=env['snapshot'] if a==20 else env['yaw_snapshot']
+            uc.mem_write(b,data[:d]);result=min(len(data),d)
         elif n==4:
-            assert a==21 and d==32;env['status']=struct.unpack('<8I',bytes(uc.mem_read(b,d)));result=d
+            assert (a,d) in ((21,32),(23,80))
+            env['status' if a==21 else 'yaw_status']=struct.unpack('<'+str(d//4)+'I',bytes(uc.mem_read(b,d)));result=d
         elif n in (6,158):pass
         else:raise AssertionError(n)
         uc.reg_write(reg.UC_ARM_REG_R0,result&0xffffffff)
@@ -48,7 +54,7 @@ def rig():
     def send(p,n,s):
         assert s==2 and c.uc.reg_read(reg.UC_ARM_REG_R3)==parent
         assert bytes(c.uc.mem_read(c.uc.reg_read(reg.UC_ARM_REG_SP),4))==bytes(4)
-        env['sent'].append(bytes(c.uc.mem_read(p,n)));return 0
+        env['sent'].append(bytes(c.uc.mem_read(p,n)));return env['transport_return']
     c.stub(0x13ee0,'actual_transport_boundary',fn=send)
     return c,labels,env,ctx,parent,packet,out,patched
 

@@ -2,6 +2,9 @@
  * GUI-thread CarPlay calls. Transport only on original identity/START owner. */
 #include "carplay_speed_sender.c"
 #include "carplay_speed_ipc.h"
+#ifdef ID6_YAW_EXPERIMENT
+#include "carplay_yaw_experiment.h"
+#endif
 static long system3(long n,long a,long b,long c) {
     register long r0 __asm__("r0")=a,r1 __asm__("r1")=b,r2 __asm__("r2")=c;
     register long r7 __asm__("r7")=n;
@@ -21,6 +24,54 @@ static struct id6_speed_sender sender;
 static void *context;
 static unsigned owner_tid,advertised,pending_identity,sequence,producer,have_poll;
 static uint32_t poll_ms,status[8];
+#ifdef ID6_YAW_EXPERIMENT
+static struct id6_yaw_state yaw;
+static uint32_t yaw_status[20];
+static void report_yaw(unsigned result,int raw,const struct id6_yaw_snapshot *v,
+                       uint32_t ms,int32_t rate) {
+    yaw_status[0]=ID6_YAW_STATUS_MAGIC;yaw_status[1]=1;yaw_status[2]=1;
+    yaw_status[3]=advertised;yaw_status[4]=yaw.requested;yaw_status[5]=yaw.attempts;
+    yaw_status[6]=result;yaw_status[7]=(uint32_t)raw;
+    yaw_status[8]=v&&v->speed_ms&&ms>=v->speed_ms?ms-v->speed_ms:0xffffffffu;
+    yaw_status[9]=v&&v->angle_ms&&ms>=v->angle_ms?ms-v->angle_ms:0xffffffffu;
+    yaw_status[10]=v?v->word:0;yaw_status[11]=v?v->kmh:0;yaw_status[12]=v?v->gear:0;
+    yaw_status[13]=(uint32_t)rate;yaw_status[14]=yaw.sequence;yaw_status[15]=yaw.producer;
+    yaw_status[16]=yaw.start_ms;yaw_status[17]=yaw.blocked;yaw_status[18]=v?v->flags:0;
+    if(result==ID6_YAW_SENT||result==ID6_YAW_TRANSPORT_FAILED)yaw_status[19]=(uint32_t)raw;
+    long fd=system3(5,(long)ID6_YAW_STATUS_PATH,0x20241,0600);
+    if(fd>=0){system3(4,fd,(long)yaw_status,sizeof(yaw_status));system3(6,fd,0,0);}
+}
+static void yaw_tick(uint32_t ms) {
+    if(!yaw.requested)return;
+    struct id6_yaw_snapshot v;unsigned char packet[128];unsigned size=0;
+    int32_t rate=0;int raw=0;unsigned result=ID6_YAW_NO_SOURCE;
+    long fd=system3(5,(long)ID6_YAW_IPC_PATH,0x20000,0),count=-1;
+    if(fd>=0){count=system3(3,fd,(long)&v,sizeof(v));system3(6,fd,0,0);}
+    if(count==(long)sizeof(v)) {
+        result=id6_yaw_evaluate(&yaw,&v,ms,&rate);
+        if(result==ID6_YAW_SENT){
+            result=id6_yaw_packet(ms,rate,packet,sizeof(packet),&size);
+            if(result==ID6_YAW_SENT){
+                yaw.attempt_ms=ms;yaw.have_attempt=1;yaw.attempts++;
+                raw=sender.transport(packet,size,sender.session_byte,sender.userdata,sender.flag);
+                if(raw<0)result=ID6_YAW_TRANSPORT_FAILED;
+            }
+        }
+    }
+    if(result!=ID6_YAW_SENT){
+        yaw.blocked++;
+        if(result!=ID6_YAW_DUPLICATE&&result!=ID6_YAW_RATE_LIMIT){yaw.have_last=0;yaw.filtered=0;}
+    }
+    report_yaw(result,raw,count==(long)sizeof(v)?&v:0,ms,rate);
+}
+#endif
+static unsigned stream_requested(void) {
+#ifdef ID6_YAW_EXPERIMENT
+    return sender.requested||yaw.requested;
+#else
+    return sender.requested;
+#endif
+}
 static int enter(void){return !__sync_lock_test_and_set(&busy,1);}
 static void leave(void){__sync_lock_release(&busy);}
 static void report(unsigned result,int raw,uint32_t age) {
@@ -33,6 +84,9 @@ static void report(unsigned result,int raw,uint32_t age) {
 static void reset(void) {
     id6_speed_disconnect(&sender);context=0;owner_tid=advertised=pending_identity=0;
     sequence=producer=have_poll=0;
+#ifdef ID6_YAW_EXPERIMENT
+    id6_yaw_revoke(&yaw);
+#endif
 }
 /* ff70/10034: root+0 is parent userdata. e8 derives from config+40 (mode).
  * This pinned app creates mode3 in its actual CarPlay transport-ready path. */
@@ -46,7 +100,15 @@ unsigned id6_runtime_identity(void *ctx,const unsigned char *in,unsigned n,unsig
     if(!ctx||!in||!out||n<6||n>2048||be16(in+4)!=0x1d01||!enter())return 0;
     if(cp_context(ctx)&&(!context||context==ctx)){
         if(context!=ctx){reset();context=ctx;owner_tid=tid();status[3]=0;}
-        if(owner_tid==tid()&&id6_speed_identification(in,n,out,2048,&size,15)==0){
+        if(owner_tid==tid()){
+#ifdef ID6_YAW_EXPERIMENT
+            size=id6_yaw_identification(in,n,out,2048);
+            id6_yaw_revoke(&yaw);
+#else
+            if(id6_speed_identification(in,n,out,2048,&size,15)!=0)size=0;
+#endif
+        }
+        if(size){
             pending_identity=1;advertised=0;sender.requested=sender.count=0;result=(unsigned)size;
         }
     }
@@ -62,6 +124,9 @@ void id6_runtime_identity_done(void *ctx,int raw,unsigned replaced) {
                 (void *)(uintptr_t)word(ctx,0),byte(ctx,0x20),0,31);
         }else reset();
         report(ID6_SPEED_NOT_REQUESTED,raw,0);
+#ifdef ID6_YAW_EXPERIMENT
+        report_yaw(ID6_YAW_NOT_REQUESTED,raw,0,0,0);
+#endif
     }
     leave();
 }
@@ -70,22 +135,36 @@ void id6_runtime_request(unsigned msg,const unsigned char *payload,unsigned n,vo
     if(msg!=0xfffa&&msg!=0xfffc)return;
     if(!enter())return;
     if(context==ctx&&advertised&&owner_tid==tid()){
-        if(n>506||(!payload&&n)){sender.requested=sender.count=0;}
+        if(n>506||(!payload&&n)){sender.requested=sender.count=0;
+#ifdef ID6_YAW_EXPERIMENT
+            id6_yaw_revoke(&yaw);
+#endif
+        }
         else{
             p[0]=p[1]=0x40;put16(p+2,n+6);put16(p+4,msg);
             for(unsigned i=0;i<n;i++)p[i+6]=payload[i];
             id6_speed_request(&sender,p,n+6);
+#ifdef ID6_YAW_EXPERIMENT
+            id6_yaw_request(&yaw,p,n+6,now_ms());
+#endif
         }
         have_poll=0;report(ID6_SPEED_NOT_REQUESTED,0,0);
+#ifdef ID6_YAW_EXPERIMENT
+        report_yaw(ID6_YAW_NOT_REQUESTED,0,0,0,0);
+#endif
     }
     leave();
 }
 void id6_runtime_tick(void) {
     struct id6_speed_snapshot v;uint32_t ms=now_ms();int raw=0;
     if(!ms||!enter())return;
-    if(!context||!advertised||owner_tid!=tid()||!sender.requested){leave();return;}
+    if(!context||!advertised||owner_tid!=tid()||!stream_requested()){leave();return;}
     if(have_poll&&ms>=poll_ms&&ms-poll_ms<200){leave();return;}
     poll_ms=ms;have_poll=1;
+#ifdef ID6_YAW_EXPERIMENT
+    yaw_tick(ms);
+    if(!sender.requested){leave();return;}
+#endif
     long fd=system3(5,(long)ID6_SPEED_IPC_PATH,0x20000,0),count=-1;
     if(fd>=0){count=system3(3,fd,(long)&v,sizeof(v));system3(6,fd,0,0);}
     uint32_t age=0xffffffffu;
@@ -105,14 +184,18 @@ void id6_runtime_tick(void) {
 void id6_runtime_close(void *ctx) {
     /* Original free can be on another thread; serialize with bounded callback. */
     while(!enter())system3(158,0,0,0);
-    if(context==ctx){reset();report(ID6_SPEED_DISCONNECTED,0,0);}
+    if(context==ctx){reset();report(ID6_SPEED_DISCONNECTED,0,0);
+#ifdef ID6_YAW_EXPERIMENT
+        report_yaw(ID6_YAW_NOT_REQUESTED,0,0,0,0);
+#endif
+    }
     leave();
 }
 typedef int (*wait_fn)(void *,void *);
 typedef int (*timed_fn)(void *,void *,const struct stamp *);
 int id6_runtime_wait(void *cond,void *mutex,void *link,const uintptr_t *api) {
     int enabled=0;
-    if(enter()){enabled=context&&advertised&&sender.requested&&owner_tid==tid();leave();}
+    if(enter()){enabled=context&&advertised&&stream_requested()&&owner_tid==tid();leave();}
     if(!enabled)return ((wait_fn)api[0])(cond,mutex);
     struct stamp deadline;
     if(system3(263,0,(long)&deadline,0)<0)return ((wait_fn)api[0])(cond,mutex);

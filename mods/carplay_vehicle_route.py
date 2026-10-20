@@ -23,6 +23,11 @@ def classify_frame(channel, kind, payload):
         return ('daynight', bool(payload[0]))
     if kind != 0xd0:
         return None
+    if len(payload) == 3 and payload[0] == 0x11:
+        word=int.from_bytes(payload[1:],'big')
+        if 0 < word < 1080:
+            return ('steering_word_uncalibrated',word)
+        return None
     if len(payload) == 3 and payload[:2] == b'\x43\x55':
         return ('speed_raw', payload[2])
     if len(payload) == 4 and payload[:2] == b'\x43\x5c':
