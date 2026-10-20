@@ -1,14 +1,16 @@
-/* r38 UI-thread-only helpers. Existing link state, no new phone transport. */
+/* r39 UI-thread-only helpers. Existing link state, no new phone transport. */
 struct id6_ui_rect {int left,top,width,height;};
 static const struct id6_ui_rect *(*ui_get_rect)(void *);
 static void (*ui_set_rect)(void *,const struct id6_ui_rect *);
 static int (*ui_link_type)(void);
-static int ui_type=-1;
-static void id6_ui_resume(void){ui_type=-1;}
+static void (*ui_button_pic)(void *,int,const char *);
+static int ui_type=-1,ui_jog_shortcut,ui_selected=-1;
+static void id6_ui_resume(void){ui_type=-1;ui_selected=-1;ui_jog_shortcut=0;}
 static void id6_ui_init(resolver r) {
     ui_get_rect=(void *)r(0,"_ZNK6ZKBase11getPositionEv");
     ui_set_rect=(void *)r(0,"_ZN6ZKBase11setPositionERK14LayoutPosition");
     ui_link_type=(void *)r(0,"_ZN2lk15get_lylink_typeEv");
+    ui_button_pic=(void *)r(0,"_ZN8ZKButton18setButtonStatusPicEiPKc");
 }
 static int ui_family(int type){return type==1||type==2?1:type==3||type==4?2:0;}
 static void ui_place(void *control,struct id6_ui_rect rect) {
@@ -42,11 +44,32 @@ static void id6_ui_refresh(void *activity) {
     void *home=find_control(activity,30001),*button=find_control(activity,800052);
     if(!button)return;
     int family=ui_link_type?ui_family(ui_link_type()):0;
-    int show=home&&is_visible(home)&&current_page(home)==0&&!blank&&family;
-    if(show&&set_picture&&ui_type!=family){
-        set_picture(button,family==1?"/id6/r38/shortcut-carplay.png":"/id6/r38/shortcut-android-auto.png");ui_type=family;}
-    if(!show)ui_type=-1;
+    int show=home&&is_visible(home)&&current_page(home)==0&&!blank&&family&&ui_button_pic;
+    void *group=find_control(activity,94001);
+    int selected=show&&ui_jog_shortcut&&group&&is_visible(group);
+    if(show&&set_picture&&(ui_type!=family||ui_selected!=selected)){
+        const char *normal=family==1?"/id6/r39/shortcut-carplay-normal.png":"/id6/r39/shortcut-android-auto-normal.png";
+        const char *red=family==1?"/id6/r39/shortcut-carplay-selected.png":"/id6/r39/shortcut-android-auto-selected.png";
+        set_picture(button,"");
+        if(ui_button_pic){ui_button_pic(button,0,selected?red:normal);ui_button_pic(button,1,red);ui_button_pic(button,2,red);}
+        ui_type=family;ui_selected=selected;}
+    if(!show){ui_type=-1;ui_selected=-1;ui_jog_shortcut=0;}
     if(!is_visible(button)!=!show)visible(button,show);
+}
+/* actions 50..57 reverse / 58..65 forward, original desired item 0..7.
+ * -1 means preserve the original submenu rotation path. */
+static int id6_ui_rotate(unsigned action,void *activity) {
+    if(!activity||!find_control||!is_visible||blank)return -1;
+    void *home=find_control(activity,30001);
+    if(!home||!is_visible(home)){ui_jog_shortcut=0;return -1;}
+    for(int id=30002;id<=30004;id++){void *p=find_control(activity,id);if(p&&is_visible(p)){ui_jog_shortcut=0;return -1;}}
+    int forward=action>=58,item=(int)(action-(forward?58:50));
+    int connected=ui_link_type&&ui_family(ui_link_type())&&ui_button_pic;
+    int chosen;
+    if(ui_jog_shortcut){ui_jog_shortcut=0;chosen=forward?2:1;}
+    else if(connected&&((forward&&item==2)||(!forward&&item==1))){ui_jog_shortcut=1;chosen=6;}
+    else chosen=item>=6?(forward?0:5):item;
+    id6_ui_refresh(activity);return chosen;
 }
 static int id6_ui_open(void *activity) {
     if(!activity||!find_control||!is_visible||!current_page||!ui_link_type||!ui_instance||!open_activity||blank)return 0;

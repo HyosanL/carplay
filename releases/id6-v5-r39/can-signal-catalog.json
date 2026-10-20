@@ -1,0 +1,215 @@
+{
+  "scope": "archived can_tk668_bmw.mce only, NOT installed CAN44 firmware dump",
+  "sha256": "00b52ca39cb46c80e39d884571b3226df135aa10a2b0b5e5ae7efc54db5f9f6e",
+  "standard_ids_tested": 2048,
+  "handled_ids": 34,
+  "signals": [
+    {
+      "can_id": "0x0A1",
+      "dispatch": "0x08002960",
+      "body": "0x08002E78",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x0A5",
+      "dispatch": "0x08002962",
+      "body": "0x08002A32",
+      "classification": "RPM"
+    },
+    {
+      "can_id": "0x0AA",
+      "dispatch": "0x08002964",
+      "body": "0x08002A48",
+      "classification": "RPM"
+    },
+    {
+      "can_id": "0x0C4",
+      "dispatch": "0x08002D0E",
+      "body": "0x08002D0E",
+      "classification": "unidentified 0..1080 field; angle candidate, not validated steering"
+    },
+    {
+      "can_id": "0x130",
+      "dispatch": "0x08002922",
+      "body": "0x08002922",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1A0",
+      "dispatch": "0x08002966",
+      "body": "0x08002B80",
+      "classification": "speed output variant; physical units not independently verified"
+    },
+    {
+      "can_id": "0x1A1",
+      "dispatch": "0x08002968",
+      "body": "0x08002BFC",
+      "classification": "speed"
+    },
+    {
+      "can_id": "0x1B3",
+      "dispatch": "0x08002C8E",
+      "body": "0x08002C8E",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1B4",
+      "dispatch": "0x0800295E",
+      "body": "0x08002CA8",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1B8",
+      "dispatch": "0x08002994",
+      "body": "0x0800300C",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1C2",
+      "dispatch": "0x08002996",
+      "body": "0x08002C1E",
+      "classification": "unidentified 8-byte group -> D0/4C41"
+    },
+    {
+      "can_id": "0x1D6",
+      "dispatch": "0x08002998",
+      "body": "0x08002ED8",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1F6",
+      "dispatch": "0x08002B04",
+      "body": "0x08002B04",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x1F7",
+      "dispatch": "0x08002992",
+      "body": "0x08002EB2",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x202",
+      "dispatch": "0x0800299A",
+      "body": "0x08002D64",
+      "classification": "headlight/day-night boolean"
+    },
+    {
+      "can_id": "0x242",
+      "dispatch": "0x0800299C",
+      "body": "0x08003184",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x264",
+      "dispatch": "0x080030B8",
+      "body": "0x080033A2",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x267",
+      "dispatch": "0x0800295C",
+      "body": "0x08003148",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x297",
+      "dispatch": "0x080029B4",
+      "body": "0x08002ABE",
+      "classification": "safety3 bits -> D0/4370; decoder variant"
+    },
+    {
+      "can_id": "0x2B2",
+      "dispatch": "0x080029B6",
+      "body": "0x08002D7E",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x2CA",
+      "dispatch": "0x080029B8",
+      "body": "0x08002B76",
+      "classification": "outside-temperature app field"
+    },
+    {
+      "can_id": "0x2E6",
+      "dispatch": "0x080030BA",
+      "body": "0x08003620",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x2EA",
+      "dispatch": "0x080029B2",
+      "body": "0x08003186",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x2F8",
+      "dispatch": "0x080029DE",
+      "body": "0x08002B42",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x2FA",
+      "dispatch": "0x080029E0",
+      "body": "0x08002A78",
+      "classification": "safety3 bits -> D0/4370; precise semantics not validated"
+    },
+    {
+      "can_id": "0x2FC",
+      "dispatch": "0x08002D80",
+      "body": "0x08002D80",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x302",
+      "dispatch": "0x080029B0",
+      "body": "0x08002CC2",
+      "classification": "unidentified 0..1080 field; angle candidate, not validated steering"
+    },
+    {
+      "can_id": "0x304",
+      "dispatch": "0x08002978",
+      "body": "0x08002978",
+      "classification": "gear decoder variant"
+    },
+    {
+      "can_id": "0x330",
+      "dispatch": "0x080029E4",
+      "body": "0x08002A5E",
+      "classification": "unidentified 4372 field and 24-bit field"
+    },
+    {
+      "can_id": "0x365",
+      "dispatch": "0x08002C44",
+      "body": "0x08002C44",
+      "classification": "unidentified subset -> D0/4C41"
+    },
+    {
+      "can_id": "0x36D",
+      "dispatch": "0x080029E2",
+      "body": "0x08002C5A",
+      "classification": "unidentified subset -> D0/4C41"
+    },
+    {
+      "can_id": "0x39F",
+      "dispatch": "0x080029E6",
+      "body": "0x08002C70",
+      "classification": "unidentified; not assigned a sensor name"
+    },
+    {
+      "can_id": "0x3AF",
+      "dispatch": "0x080029FA",
+      "body": "0x08002C6E",
+      "classification": "recognized but no payload action in this dispatcher"
+    },
+    {
+      "can_id": "0x3F9",
+      "dispatch": "0x080029E8",
+      "body": "0x080029E8",
+      "classification": "gear"
+    }
+  ],
+  "independent_lux_verified": false,
+  "gnss_fix_or_coordinates_verified": false,
+  "limits": "Dispatcher coverage, not hardware acceptance-filter coverage or all branches/UART paths. Recognized IDs include no-op and variant handlers. Unidentified is not proven absent."
+}

@@ -1,5 +1,14 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-20 r39 Linux IMG 검증 완료 / 실기 미검증:** [바로가기/뒤로 수정](id6-r39-shortcuts.md),
+> [보관 CAN34개 ID 목록](can-signal-catalog-2026-10-20.md).
+> 연결 바로가기 기본회색/누름·독립조그선택 빨강. 내비 카드의 기존 하위메뉴 보존.
+> 뒤로는 원본 ID6 주황 controller arrow를 카드에 조합. MCU/CAN/속도 libiap 변경 없음.
+> IMG20,439,612bytes, 여유249,856bytes, SHA56ff7894...2dd8. Linux/kernel/2,153hash 통과.
+> PC/Ubuntu 검증과 실제 기기 동작을 구분한다. 최종 수치·해시는 releases/id6-v5-r39 참조.
+> CAN의0xC4/302 각도후보는 미식별이며 검증된 타각으로 송신하지 않는다.
+> 독립조도/GNSS 공급원 미확인, CAN0% 미해결. 이전 r38 바로가기 동작 설명은 r39가 대체.
+
 > **2026-10-19 r38 실차 UI 피드백 수정:** [변경/검증 범위](id6-r38-home-polish.md).
 > 홈/하위 메뉴 조그 선택 좌표 동기화, 뒤로 glyph 확대, 연결된 CarPlay/AA의 홈 바로가기,
 > 순정 car6종 root 배경 복원. 속도용 libiap은 r37 동일. 새43개 ARM/UI 시험 및 Ubuntu

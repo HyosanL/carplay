@@ -6,7 +6,7 @@ from sim.id6_render import native
 from zkfw import ftu
 
 
-def home(tree,menu_id=30001,page=0,focus='touch',connected=None):
+def home(tree,menu_id=30001,page=0,focus='touch',connected=None,shortcut_state='normal'):
     ui=tree/'ui'; doc=ftu.decode(ui/'main.ftu').data
     n=next(n for n in old.walk(doc) if n.get('id')==menu_id)
     bg=next(n for n in old.walk(doc) if n.get('caption')=='HomeBgWindow')['backgroundPic']
@@ -22,7 +22,7 @@ def home(tree,menu_id=30001,page=0,focus='touch',connected=None):
     cols=n['cols']
     for i,item in enumerate(n['items'][page*cols:page*cols+cols]):
         x=round(p['left']+i*p['width']/n['cols']+(p['width']/n['cols']-iw)/2); y=p['top']
-        variant='pic1' if i==0 and focus=='touch' else 'pic0'
+        variant='pic1' if i==0 and focus=='touch' and shortcut_state=='normal' else 'pic0'
         stage.alpha_composite(Image.open(ui/item['picTab'][variant]).convert('RGBA'),(x,y))
         # The text stays native, above the pressed image just as in FTU.
         pad=n['iconTextPadding']
@@ -37,7 +37,9 @@ def home(tree,menu_id=30001,page=0,focus='touch',connected=None):
     if menu_id==30001 and page==0 and connected in ('carplay','android-auto'):
         shortcut=next((c for c in old.walk(doc) if c.get('id')==800052),None)
         if shortcut:
-            a=shortcut['position'];pic=Image.open(ui/f'id6/r38/shortcut-{connected}.png').convert('RGBA')
+            path=ui/f'id6/r39/shortcut-{connected}-{"normal" if shortcut_state=="normal" else "selected"}.png'
+            if not path.exists():path=ui/f'id6/r38/shortcut-{connected}.png'
+            a=shortcut['position'];pic=Image.open(path).convert('RGBA')
             stage.alpha_composite(pic.resize((a['width'],a['height']),Image.Resampling.LANCZOS),(a['left'],a['top']))
     if menu_id==30001 and page==0:
         control=next((c for c in old.walk(doc) if c.get('id')==800040),None)

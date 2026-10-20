@@ -6,7 +6,7 @@ from mods.menu_port import Block,b_word
 from mods.menu_anchors import find_anchors,widget_offsets
 
 
-def patch(data,pristine,dispatch):
+def patch(data,pristine,dispatch,*,independent=False):
     e=Elf(data);old=Elf(pristine);anc=find_anchors(old);_,_,activity_off=widget_offsets(old)
     base=e.load_end();b=Block();ext={'dispatch':dispatch,'G':anc.G,'activity':anc.G+activity_off,
         'checked':e.plt_stub('_ZN12ZKRadioGroup12setCheckedIDEi'),
@@ -53,8 +53,9 @@ def patch(data,pristine,dispatch):
             if struct.unpack_from('<I',data,off)[0]==(b_word(14,va,ext['checked'])|0x1000000):
                 struct.pack_into('<I',out,off,b_word(14,va,labels['checked_hook'])|0x1000000);sites.append(va)
     assert sites
-    struct.pack_into('<I',out,entry,b_word(14,entry,labels['tile_hook']))
-    struct.pack_into('<I',out,at,b_word(0,at,labels['idrive_navigation']))
+    if not independent:
+        struct.pack_into('<I',out,entry,b_word(14,entry,labels['tile_hook']))
+        struct.pack_into('<I',out,at,b_word(0,at,labels['idrive_navigation']))
     i,p=next((i,p) for i,p in enumerate(e.phdrs()) if p[0]==1 and p[1]+p[4]==len(data))
     struct.pack_into('<II',out,e.u32(0x1c)+i*struct.unpack_from('<H',data,0x2a)[0]+16,p[4]+len(blob),p[5]+len(blob))
     return bytes(out),dict(labels,checked_call_sites=sites)

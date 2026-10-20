@@ -193,7 +193,8 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
             im.convert('RGB').save(ui/f'id6/r19/model-{model}{"-selected" if selected else ""}.jpg',quality=94,subsampling=0,optimize=True)
     polish_report=None
     if home_polish:
-        from mods.id6_r38_ui import apply as polish_ui
+        if home_polish=='r39':from mods.id6_r39_ui import apply as polish_ui
+        else:from mods.id6_r38_ui import apply as polish_ui
         polish_report=polish_ui(dest,originals)
     (dest/'lib/libzkgui.so').write_bytes(build_library(native_helper=True,grid_cols=3,main_indices=INDICES,details=True,diagnostic_events=True,home_polish=home_polish))
     shutil.copyfile(helper,dest/'lib/libid6native.so')
@@ -213,6 +214,9 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
     if home_polish:
         for family in ('carplay','android-auto'):
             home(dest,connected=family).save(out/f'home-connected-{family}.png')
+            if home_polish=='r39':
+                for state in ('pressed','selected'):
+                    home(dest,connected=family,shortcut_state=state).save(out/f'home-{family}-{state}.png')
         for menu,name in ((30003,'navigation'),(30002,'connections'),(30004,'media')):
             home(dest,menu,focus='idrive').save(out/f'{name}-idrive.png')
     coverage=[]
@@ -239,7 +243,7 @@ def prepare(source,dest,out,originals,helper,*,preview_only=False,speed_runtime=
                   background_sources=[r for r in o.used.values() if '/widgetasset/background/' in r['path']],background_method='OEM RGB texture resampling, no invented lines; not the original shader engine',vehicle_delivery_encoding='JPEG quality 94, chroma subsampling 0, restart rows 1; source PNG audit retained',
                   tree_sha256={p.relative_to(dest).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()})
     if preview_only:manifest['release_blockers']=['Current native helper not Linux compiled', 'UI draft is not a flashable release']
-    if home_polish:manifest['r38_ui']=polish_report
+    if home_polish:manifest['r39_ui' if home_polish=='r39' else 'r38_ui']=polish_report
     (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
     print(out.resolve())
 

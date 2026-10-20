@@ -16,7 +16,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -589,6 +589,9 @@ int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
     if(action==41)return id6_ui_open(activity);
     if(action==42)return id6_ui_focus(activity);
+    if(action==43){ui_jog_shortcut=0;id6_ui_refresh(activity);return 1;}
+    if(action==44)return ui_jog_shortcut?id6_ui_open(activity):0;
+    if(action>=50&&action<=65)return id6_ui_rotate(action,activity);
     if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);

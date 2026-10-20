@@ -119,7 +119,8 @@ def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=
     data,_=gauge_patch(data)
     if home_polish:
         if dispatcher is None:raise ValueError('UI polish requires native dispatcher')
-        from mods.id6_home_polish import patch as polish
+        if home_polish=='r39':from mods.id6_r39 import patch as polish
+        else:from mods.id6_home_polish import patch as polish
         data,_=polish(data,original,dispatcher)
     return data
 

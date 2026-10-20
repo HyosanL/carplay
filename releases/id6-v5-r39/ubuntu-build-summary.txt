@@ -1,0 +1,6 @@
+NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK
+NATIVE_HOME_UI_TESTS_OK
+ID6_NATIVE_HELPER_BUILD_OK
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+Full output is retained in the release asset ubuntu-build.log.
+tar emitted future-mtime warnings because host and VM clocks differ; content comparison passed.
