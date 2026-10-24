@@ -22,7 +22,8 @@ def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def source_sha(path):return hashlib.sha256(Path(path).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
 
 
-def build(password,base=BASE,runtime=None):
+def build(password,base=BASE,runtime=None,*,revision='r41'):
+    if revision not in ('r41','r42'):raise ValueError('Unsupported revision')
     os.chdir(ROOT);os.environ['ID6_VM_PASSWORD']=password
     base=Path(base).resolve()
     # Pin the already validated rollback artifact, not an arbitrary working tree.
@@ -37,8 +38,8 @@ def build(password,base=BASE,runtime=None):
     env=dict(os.environ,ID6_YAW_RUNTIME_SO=str(runtime),ID6_SPEED_RUNTIME_SO=str(runtime),ID6_SPEED_CORE_SO=str(runtime))
     subprocess.run([sys.executable,'-m','pytest','tests/test_carplay_yaw_runtime.py',
         'tests/test_carplay_yaw_status.py','tests/test_carplay_speed_runtime.py',
-        'tests/test_native_carplay_speed_sender.py','-q'],check=True,env=env)
-    local=ROOT/'build'/('id6-r41-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]);local.mkdir()
+        'tests/test_native_carplay_speed_sender.py',*(['tests/test_bluetooth_bootstrap.py'] if revision=='r42' else []),'-q'],check=True,env=env)
+    local=ROOT/'build'/('id6-'+revision+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]);local.mkdir()
     shutil.copyfile(runtime,local/'runtime.so');shutil.copyfile(runtime.parent/'verification.json',local/'runtime-verification.json')
     log=[];client=paramiko.SSHClient()
     client.load_host_keys(str(Path.home()/'.ssh/id6-vm-known-hosts'));client.set_missing_host_key_policy(paramiko.RejectPolicy())
@@ -77,7 +78,7 @@ def build(password,base=BASE,runtime=None):
         if before.keys()!=after.keys() or changed!=['lib/libiap.so','lib/libid6native.so']:
             raise ValueError('Unexpected changes beyond the two runtime libraries')
         native_hashes={name:source_sha(ROOT/name) for name in NATIVE_SOURCES}
-        manifest=dict(revision='r41-yaw-experimental',base_revision='r39',tree_sha256=after,
+        manifest=dict(revision=revision+'-yaw-experimental',base_revision='r39',tree_sha256=after,
             changed_files=changed,unchanged_files=len(after)-len(changed),ui_identical_to_r39=True,
             native_helper_sources_sha256=native_hashes,native_helper_sha256=sha(helper),
             runtime_sources_sha256=compiled['sources'],runtime_sha256=sha(runtime),
@@ -91,13 +92,22 @@ def build(password,base=BASE,runtime=None):
             iphone_gnss_state_observed=False,only_during_gnss_loss=False,
             iphone_receipt_verified=False,navigation_use_verified=False,automatic_flashing=False,
             can_update_fixed=False,independent_ambient_switching_fixed=False,raw_device_logs_uploaded=False)
+        if revision=='r42':
+            from tools.audit_bluetooth_bootstrap import reproduce
+            audit=reproduce()
+            if not audit['cross_session_stall_reproduced']:raise ValueError('Published r41 regression not reproduced')
+            (local/'r41-bootstrap-regression.json').write_text(json.dumps(audit,indent=2)+'\n',encoding='utf8')
+            manifest.update(bluetooth_bootstrap_runtime_bypassed=True,foreign_session_close_lock_bypassed=True,
+                same_owner_reentrant_close_fixed=True,device_bluetooth_recovery_verified=False,
+                last_good_device_log_revision='r36',device_cause_proven=False,
+                comparison='r41 cross-session stall reproduced; r42 bootstrap guards and cleanup fix; hardware confirmation pending')
         saved=local/'manifest.json';saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
         archive=local/'tree.tar'
         with tarfile.open(archive,'w') as tar:
             for p in sorted(pack.rglob('*')):tar.add(p,arcname=p.relative_to(pack).as_posix(),recursive=False)
         s.put(str(archive),remote+'/tree.tar')
         execute('mkdir '+shlex.quote(remote+'/source-tree')+' && tar --no-same-owner -xf '+shlex.quote(remote+'/tree.tar')+' -C '+shlex.quote(remote+'/source-tree'))
-        stem='UI-ID6-r41-experimental'
+        stem='UI-ID6-'+revision+'-experimental'
         execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/'+stem+'.sqfs'),sudo=True)
         sqfs=local/(stem+'.sqfs');s.get(remote+'/'+stem+'.sqfs',str(sqfs));s.close()
         img=local/(stem+'.img');manifest['wrapped']=wrap_sqfs(sqfs,img,max_bytes=LIMIT)
@@ -114,7 +124,7 @@ def build(password,base=BASE,runtime=None):
             ubuntu_native_harness_passed=True,ubuntu_native_home_ui_harness_passed=True)
         saved.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
         (local/(stem+'.img.sha256')).write_text(manifest['img_sha256']+'  '+stem+'.img\n',encoding='ascii')
-        print('ID6_R41_EXPERIMENT_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
+        print('ID6_'+revision.upper()+'_EXPERIMENT_IMG_BUILD_AND_VERIFY_OK\n'+str(img.resolve()),flush=True)
         return local
     finally:
         client.close();(local/'ubuntu-build.log').write_text('\n'.join(log),encoding='utf8')

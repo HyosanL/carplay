@@ -1,0 +1,9 @@
+{
+  "iap_sha256": "139019a85443499cbe15245157be5cad1cfda937888cf0a7c645b13f264278ff",
+  "runtime_sha256": "34518bb3222e97c9b8d3f339bf8cd4f970dd8ffe3f486634938ed1da87d528ae",
+  "prefix": "7f454c4601010100000000000000000003002800010000000000000034000000ec3a00000004000534002000060028000f000e00010000000000000000000000",
+  "busy": 77836,
+  "context": 78192,
+  "close": 10856,
+  "provenance": "Offsets extracted from the retained compiled r41 runtime ELF symtab; IAP digest pins the published embedded image. No device data."
+}

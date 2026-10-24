@@ -1,5 +1,16 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r42 Bluetooth 회귀 수정 후보:** [비교/재현/수정/검증](id6-r42-bluetooth-bootstrap.md).
+> 사용자 r41 BT OFF/켜기불가, r31복구 정상. 기존 r35/r36 ZIP의 CarPlay 연결/영상 시작 재확인: 마지막 정상 로그r36.
+> r41이 다른 iAP 세션 종료에도 송신 잠금을 먼저 기다리는 결함을 ARM에서 재현(30k명령/1666yield).
+> r42는 BT 초기 identity/wait/tick/free를 원본 통과, foreign-close 잠금 우회 및 동기 callback 자기교착 수정.
+> 속도/실험 회전율 유지. r41 대비 libiap.so만 변경, UI 등2,152파일 동일. 설정/페어링/MCU/CAN 안 바꿈.
+> 관련1,427시험＋별도speed-only28시험, Ubuntu/Linux/kernel/최종2,153hash 통과.
+> IMG20,443,708bytes, 여유245,760bytes, SHA8c4d2fe6...799f86d. releases/id6-v5-r42 참조.
+> **코드 교착 재현≠r41 실차 원인의 직접 증거; r42 BT 복구/폰 활용도 실차 미확인.** r41 사용 중단 권고.
+> 첫 확인은 정차 BT켜기/CarPlay 연결만. 실패하면 사용자가 정상 확인한r31. 초기화/페어링 삭제 요구 안 함.
+> 순정버전 unknow versi는 BT버전 아님. CAN0%/독립조도 미해결, raw로그 로컬만, main/자동flash 안 함.
+
 > **2026-10-21 r41 사용자 승인 회전율 전송 실험판:** [설계/제한/시험 방법](id6-r41-yaw-experiment.md).
 > 사용자가 미교정 모델의 실전송 실험을 명시 승인. 이전827시험/시뮬레이션을 합격으로 바꾼 것이 아님.
 > r39와 UI 등2,151파일 동일. libiap/native helper 두 파일만 변경. gyro21 광고＋같은 세션 요청5에서만

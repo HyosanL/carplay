@@ -20,8 +20,11 @@ static unsigned tid(void){return (unsigned)system3(224,0,0,0);}
 static unsigned word(void *p,unsigned at){return *(unsigned *)((unsigned char *)p+at);}
 static unsigned char byte(void *p,unsigned at){return *((unsigned char *)p+at);}
 static volatile unsigned busy;
+static volatile unsigned lock_tid;
 static struct id6_speed_sender sender;
-static void *context;
+/* Read by tiny ARM guards: BT/non-CarPlay paths never enter the C runtime. */
+static void * volatile context;
+static volatile unsigned id6_runtime_active;
 static unsigned owner_tid,advertised,pending_identity,sequence,producer,have_poll;
 static uint32_t poll_ms,status[8];
 #ifdef ID6_YAW_EXPERIMENT
@@ -72,8 +75,11 @@ static unsigned stream_requested(void) {
     return sender.requested;
 #endif
 }
-static int enter(void){return !__sync_lock_test_and_set(&busy,1);}
-static void leave(void){__sync_lock_release(&busy);}
+static int enter(void){
+    if(__sync_lock_test_and_set(&busy,1))return 0;
+    lock_tid=tid();return 1;
+}
+static void leave(void){lock_tid=0;__sync_lock_release(&busy);}
 static void report(unsigned result,int raw,uint32_t age) {
     status[0]=0x31505343;status[1]=advertised;status[2]=sender.requested;
     if(result==ID6_SPEED_ATTEMPTED)status[3]++;
@@ -82,6 +88,7 @@ static void report(unsigned result,int raw,uint32_t age) {
     if(fd>=0){system3(4,fd,(long)status,sizeof(status));system3(6,fd,0,0);}
 }
 static void reset(void) {
+    id6_runtime_active=0;
     id6_speed_disconnect(&sender);context=0;owner_tid=advertised=pending_identity=0;
     sequence=producer=have_poll=0;
 #ifdef ID6_YAW_EXPERIMENT
@@ -97,8 +104,8 @@ static int cp_context(void *ctx) {
 }
 unsigned id6_runtime_identity(void *ctx,const unsigned char *in,unsigned n,unsigned char *out) {
     size_t size=0;unsigned result=0;
-    if(!ctx||!in||!out||n<6||n>2048||be16(in+4)!=0x1d01||!enter())return 0;
-    if(cp_context(ctx)&&(!context||context==ctx)){
+    if(!ctx||!in||!out||n<6||n>2048||be16(in+4)!=0x1d01||!cp_context(ctx)||!enter())return 0;
+    if(!context||context==ctx){
         if(context!=ctx){reset();context=ctx;owner_tid=tid();status[3]=0;}
         if(owner_tid==tid()){
 #ifdef ID6_YAW_EXPERIMENT
@@ -109,7 +116,7 @@ unsigned id6_runtime_identity(void *ctx,const unsigned char *in,unsigned n,unsig
 #endif
         }
         if(size){
-            pending_identity=1;advertised=0;sender.requested=sender.count=0;result=(unsigned)size;
+            pending_identity=1;advertised=id6_runtime_active=0;sender.requested=sender.count=0;result=(unsigned)size;
         }
     }
     leave();return result;
@@ -119,7 +126,7 @@ void id6_runtime_identity_done(void *ctx,int raw,unsigned replaced) {
     if(context==ctx&&owner_tid==tid()&&pending_identity&&replaced){
         pending_identity=0;
         if(raw>=0&&cp_context(ctx)){
-            advertised=1;
+            advertised=id6_runtime_active=1;
             id6_speed_connect(&sender,(id6_speed_transport)(uintptr_t)word(ctx,0x48),
                 (void *)(uintptr_t)word(ctx,0),byte(ctx,0x20),0,31);
         }else reset();
@@ -133,6 +140,7 @@ void id6_runtime_identity_done(void *ctx,int raw,unsigned replaced) {
 void id6_runtime_request(unsigned msg,const unsigned char *payload,unsigned n,void *ctx) {
     unsigned char p[512];
     if(msg!=0xfffa&&msg!=0xfffc)return;
+    if(!ctx||context!=ctx||!advertised)return;
     if(!enter())return;
     if(context==ctx&&advertised&&owner_tid==tid()){
         if(n>506||(!payload&&n)){sender.requested=sender.count=0;
@@ -156,6 +164,7 @@ void id6_runtime_request(unsigned msg,const unsigned char *payload,unsigned n,vo
     leave();
 }
 void id6_runtime_tick(void) {
+    if(!id6_runtime_active)return;
     struct id6_speed_snapshot v;uint32_t ms=now_ms();int raw=0;
     if(!ms||!enter())return;
     if(!context||!advertised||owner_tid!=tid()||!stream_requested()){leave();return;}
@@ -182,7 +191,20 @@ void id6_runtime_tick(void) {
     report((unsigned)result,raw,age);leave();
 }
 void id6_runtime_close(void *ctx) {
-    /* Original free can be on another thread; serialize with bounded callback. */
+    /* r41 incorrectly waited even for unrelated BT contexts. Never take the
+     * CarPlay lock for a foreign close. The ARM guard enforces this too. */
+    if(!ctx||context!=ctx)return;
+    if(busy&&lock_tid==tid()){
+        /* Original transport can synchronously destroy this session. Waiting
+         * for our own callback lock deadlocks. Revoke under the already-owned
+         * lock; sender post-callback code uses no vendor context after return. */
+        reset();report(ID6_SPEED_DISCONNECTED,0,0);
+#ifdef ID6_YAW_EXPERIMENT
+        report_yaw(ID6_YAW_NOT_REQUESTED,0,0,0,0);
+#endif
+        return;
+    }
+    /* A different thread may finish an in-flight callback before real free. */
     while(!enter())system3(158,0,0,0);
     if(context==ctx){reset();report(ID6_SPEED_DISCONNECTED,0,0);
 #ifdef ID6_YAW_EXPERIMENT

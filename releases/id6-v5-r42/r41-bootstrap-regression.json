@@ -1,0 +1,17 @@
+{
+  "published_r41_runtime_sha256": "34518bb3222e97c9b8d3f339bf8cd4f970dd8ffe3f486634938ed1da87d528ae",
+  "fixture": "occupied transmission lock; foreign close; no active CarPlay context",
+  "returned": false,
+  "scheduler_yields": 1666,
+  "instruction_budget": 30000,
+  "cross_session_stall_reproduced": true,
+  "device_cause_proven": false,
+  "bluetooth_hardware_access": false,
+  "r36_r41_bluetooth_layouts": 26,
+  "r36_r41_bluetooth_layouts_equal": true,
+  "original_bt_init_and_power_code_equal": {
+    "_ZN2bt4initEv": false,
+    "_ZN2bt8power_onEv": true,
+    "_ZN2bt9power_offEv": true
+  }
+}

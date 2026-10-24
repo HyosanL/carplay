@@ -73,6 +73,17 @@ class Elf:
         except KeyError:
             raise LookupError(f"symbol not found: {name}") from None
 
+    def local_sym(self, name: str) -> int:
+        """Link-time symbol in an unstripped, pinned helper; never a live lookup."""
+        _a, off, size = self.sections[".symtab"]
+        _a, strings, _s = self.sections[".strtab"]
+        for at in range(off, off + size, 16):
+            n, value = struct.unpack_from("<II", self.data, at)
+            begin = strings + n
+            if self.data[begin:self.data.index(b"\0", begin)].decode() == name:
+                return value
+        raise LookupError(f"local symbol not found: {name}")
+
     # --- PLT -----------------------------------------------------------------
     def plt(self) -> dict[str, int]:
         """Imported function name -> address of its PLT stub."""

@@ -19,7 +19,35 @@ def apply(data,runtime):
     pad=bytes(-len(data)%4);base=p[2]+len(data)+len(pad)-p[1]
     image+=bytes(-len(image)%4);cave=base+len(image);b=Block()
     ext={n:base+r.sym('id6_runtime_'+n) for n in ('identity','identity_done','request','tick','close','wait')}
+    ext.update(active=base+r.local_sym('id6_runtime_active'),context=base+r.local_sym('context'))
     hooks=[]
+    def guard(label,body,kind):
+        """Preserve state; do not allocate C/2KiB identity stack for BT."""
+        b.L(label);b.I('push {r0-r3, r12, lr}');b.I('mrs r0, cpsr')
+        if kind=='identity':
+            b.I('cmp r1, #6');b.I('blo #@'+label+'_skip')
+            b.I('cmp r6, #0');b.I('beq #@'+label+'_skip')
+            b.I('ldrh r1, [r6, #4]');b.I('movw r2, #0x011d');b.I('cmp r1, r2');b.I('bne #@'+label+'_skip')
+            b.I('cmp r5, #0');b.I('beq #@'+label+'_skip');b.I('ldr r1, [r5]')
+            b.I('cmp r1, #0');b.I('beq #@'+label+'_skip');b.I('ldr r2, [r1, #0xe8]')
+            b.I('cmp r2, #3');b.I('bne #@'+label+'_skip')
+            b.I('ldr r2, [r1, #0xec]');b.I('cmp r2, #0');b.I('beq #@'+label+'_skip')
+            b.I('ldr r2, [r1, #0x104]');b.I('cmp r2, r5');b.I('bne #@'+label+'_skip')
+        elif kind=='close':
+            b.G(1,'context');b.I('ldr r1, [r1]');b.I('ldr r2, [sp]')
+            b.I('cmp r1, #0');b.I('beq #@'+label+'_skip');b.I('cmp r1, r2');b.I('bne #@'+label+'_skip')
+        else:
+            b.G(1,'active');b.I('ldr r1, [r1]');b.I('cmp r1, #0');b.I('beq #@'+label+'_skip')
+            if kind=='request':
+                b.G(1,'context');b.I('ldr r1, [r1]');b.I('cmp r1, r3');b.I('bne #@'+label+'_skip')
+        b.I('msr cpsr_f, r0');b.I('pop {r0-r3, r12, lr}');b.I('b #@'+body)
+        b.L(label+'_skip');b.I('msr cpsr_f, r0');b.I('pop {r0-r3, r12, lr}')
+        if kind=='identity':
+            b.I('blx r4');b.G(14,'identity_resume');b.I('b #@identity_resume')
+        elif kind=='wait':b.I('b #@original_wait')
+        else:
+            b.I({'request':'mov r8, r1','tick':'cmp r5, #0','close':'push {r4-r6, lr}'}[kind])
+            b.I('b #@'+body+'_resume')
     def preserve(label,call,setup,replay,site,expected):
         assert e.u32(site)==expected,(hex(site),hex(e.u32(site)))
         b.L(label);b.I('vpush {d0-d7}');b.I('push {r0-r12, lr}')
@@ -61,6 +89,10 @@ def apply(data,runtime):
     hooks.append((0x4530,'wait_hook',True))
     ext['original_wait']=e.plt_stub('pthread_cond_wait')
     ext['original_timed_wait']=e.plt_stub('pthread_cond_timedwait')
+    for site,label,_ in list(hooks):
+        kind={'request_hook':'request','tick_hook':'tick','close_hook':'close','identity_hook':'identity','wait_hook':'wait'}[label]
+        guard(label+'_guard',label,kind)
+    hooks=[(site,label+'_guard',link) for site,label,link in hooks]
     code,labels=b.build(cave,ext)
     code+=bytes(-len(code)%4);out=bytearray(data+pad+image+code)
     for site,label,link in hooks:
