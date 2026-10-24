@@ -11,6 +11,7 @@ int main(int argc,char **argv){
     const char *dirs[]={"/tmp","/data","/proc","/mnt","/mnt/usb1"};
     for(unsigned i=0;i<5;i++){mapped(path,dirs[i]);assert(!mkdir(path,0700));}
     assert(init(lookup));
+    manual_capture_decided=1; /* This harness only checks boot trace. Separate auto-capture harness below. */
     uintptr_t a[]={ (uintptr_t)-1,0,0,0,2 };
     errno=11;click(a);assert(!bt_init_calls&&errno==11); /* Unknown startup: no duplicate. */
     id6_native(70,a,lookup);assert(bt_worker_state==1);

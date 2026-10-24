@@ -65,6 +65,8 @@ static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F1
     "F21","F22","F23","F31","F32","F33","F34","F36","F39","F40","F44","F45","F46","F52","F90","F97","F98"};
 #define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
 static volatile int capturing,requested,worker_busy;
+static volatile int auto_capture_pending,auto_capture_done,manual_capture_decided,diagnostic_transition;
+static unsigned tilt_held[2];
 static time_t started;
 static time_t started_monotonic;
 static int saved_brightness,blank;
@@ -475,7 +477,7 @@ static int export_volume(const char *mount) {
         __sync_lock_release(&can_summary_busy);
         append(path,sizeof(path),dir,"/can-update-summary.txt");if(n>0&&(size_t)n<sizeof(summary))ok=write_file(path,summary,n)&&ok;
     }
-    if(p_snprintf){char counters[512];int n=p_snprintf(counters,sizeof(counters),"session_start_epoch=%lu\nevent_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX 4MiB; events 4MiB; one previous session\nRX entry before channel filter; TX protocol requests; APP messages; display requests and SDK readback\nNot raw vehicle CAN; not photometric measurement.\n",(unsigned long)started,event_dropped,event_truncated);
+    if(p_snprintf){char counters[700];int n=p_snprintf(counters,sizeof(counters),"session_start_epoch=%lu\ncapturing=%d\nauto_capture_claimed=%d\nmanual_capture_decided=%d\nevent_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX 4MiB; events 4MiB; one previous session\nRX entry before channel filter; TX protocol requests; APP messages; display requests and SDK readback\nNot raw vehicle CAN; not photometric measurement.\nIf session_start_epoch=0, maneuvers were NOT captured. Start diagnostics before retrying.\n",(unsigned long)started,capturing,auto_capture_done,manual_capture_decided,event_dropped,event_truncated);
         append(path,sizeof(path),dir,"/coverage.txt");if(n>0&&(size_t)n<sizeof(counters))write_file(path,counters,n);}
     append(path,sizeof(path),dir,"/id6-rx.log");
     if(!copy_file("/tmp/id6-rx.log",path,4194304)){
@@ -510,6 +512,18 @@ static void export_logs(void) {
     else write_file("/tmp/id6-native-export.status","native export finished",22);
 }
 static void schedule(void);
+static int diagnostics(int action);
+static void start_automatic_capture(void){
+    if(__sync_lock_test_and_set(&diagnostic_transition,1))return;
+    if(!manual_capture_decided&&!capturing&&diagnostics(1)){
+        /* A UI stop may arrive while the worker initializes snapshots. Do not
+         * allow the later capturing=1 assignment to undo that explicit stop. */
+        if(manual_capture_decided){capturing=0;location_stop();requested=1;
+            note("native automatic start cancelled by concurrent manual diagnostic action");}
+        else event("AUTO_START","r46 first real BT IS response; bounded once per process; stop/export disables automatic restart");
+    }
+    __sync_lock_release(&diagnostic_transition);
+}
 /* Wall time can jump when the car/phone supplies a date. Never use it for
  * capture duration. Failure is fail-closed, not unlimited recording. */
 static int capture_time_remaining(void) {
@@ -521,6 +535,7 @@ static void *worker(void *unused) {
     (void)unused;
     int previous_brightness=-1;unsigned sample_ticks=0;
     for(;;){
+        if(__sync_lock_test_and_set(&auto_capture_pending,0))start_automatic_capture();
         /* Start snapshots already cover startup; defer periodic sampling to
          * avoid competing with the initial handshake packet burst. */
         if(capturing&&++sample_ticks%5==0)platform_sample();
@@ -536,11 +551,11 @@ static void *worker(void *unused) {
             if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","event size limit");capturing=0;note("native stopped: event size limit");requested=1;}f_close(f);}}
         if(!capturing)location_stop();
         if(__sync_lock_test_and_set(&requested,0))export_logs();
-        if(!capturing&&!requested)break;
+        if(!capturing&&!requested&&!auto_capture_pending)break;
         p_sleep(1000000);
     }
     __sync_lock_release(&worker_busy);
-    if(requested||capturing)schedule();
+    if(requested||capturing||auto_capture_pending)schedule();
     return 0;
 }
 static void schedule(void) {
@@ -617,6 +632,23 @@ static const char *vehicle_layout(const char *original) {
     if(extension)append(layout,sizeof(layout),layout,".ftu");
     return layout;
 }
+/* Called only by original UI-thread protocol callbacks AFTER their existing
+ * activity/transition checks. Do not handle rotation, press, other directions,
+ * phone display, hidden home slide, screen blank, or unknown phases. */
+static int jog_tilt(const uintptr_t *args){
+    if(!args||!args[0]||!args[1]||args[2]>1||blank)return 0;
+    const unsigned char *p=(const unsigned char *)args[1];unsigned context=(unsigned)args[2];
+    if(p[4]!=0xd0||p[10]!=0x4b||p[11]!=0x81||p[12]!=0||
+       (p[13]!=0x43&&p[13]!=0x44)||(p[14]!=0x30&&p[14]!=0x31))return 0;
+    if(!context){void *home=find_control?find_control((void *)args[0],30001):0;
+        if(!home||!is_visible||!is_visible(home))return 0;}
+    unsigned key=p[13];
+    if(p[14]==0x30){tilt_held[context]=0;return 2;}
+    if(tilt_held[context]==key)return 2;
+    tilt_held[context]=key;
+    if(p_snprintf){char text[100];p_snprintf(text,sizeof(text),"context=%u key=%02x phase=31 direction=%s",context,key,key==0x43?"left":"right");event("JOG_TILT",text);}
+    return key==0x43?-1:1;
+}
 /* action 1/2 factory codes; 3 RX gate; 4/5 screen blank/wake.
  * Invoked on the native UI thread for screen actions only.
  */
@@ -624,8 +656,13 @@ __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
     if(action>=70&&action<=79){int *error=p_errno?p_errno():0;int before=error?*error:0;
-        int result=bt_diagnostic(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
+        int result=bt_diagnostic(action,(const uintptr_t *)activity);
+        if(action==75&&activity&&!manual_capture_decided&&!capturing&&__sync_bool_compare_and_swap(&auto_capture_done,0,1)){
+            auto_capture_pending=1;schedule();}
+        if(error)*error=before;return result;}
+    if(action==85)return jog_tilt((const uintptr_t *)activity);
     if(action>=80&&action<=84){const uintptr_t *a=(const uintptr_t *)activity;
+        if(action==84)tilt_held[1]=0;
         return a?id6_settings_jog(action,(void *)a[0],(int *)a[1]):0;}
     if(action==45){const uintptr_t *a=(const uintptr_t *)activity;
         return a?id6_ui_focus_select((void *)a[0],(int)a[1]):0;}
@@ -637,7 +674,12 @@ int id6_native(unsigned action,void *activity,resolver r) {
     if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
-    if(action==1||action==2){int ok=diagnostics((int)action);
+    if(action==1||action==2){manual_capture_decided=(int)action;int ok;
+        if(__sync_lock_test_and_set(&diagnostic_transition,1)){
+            ok=action==2;
+            if(ok){capturing=0;requested=1;schedule();}
+            else note("ERROR: diagnostic start busy; retry start");
+        }else{ok=diagnostics((int)action);__sync_lock_release(&diagnostic_transition);}
         if(activity&&find_control&&set_text){void *label=find_control(activity,800031);
             if(label)set_text(label,ok?(action==1?"진단 수집 시작 / 최대 10분·RX 및 사건 각 4MiB":"수집 종료 / USB 내보내기 요청됨"):"진단 시작 실패 / 저장 상태를 확인하세요.");}
         return ok;}
@@ -661,7 +703,7 @@ int id6_native(unsigned action,void *activity,resolver r) {
         if(visible){void *models=find_control(activity,110021);if(models)visible(models,1);}
         chooser_ready=1;return 1;}
     if(action>=100&&action<100+MODEL_COUNT)return select_vehicle(action-100,activity);
-    if(action==10||action==12){if(action==12){background_key=-1;id6_ui_resume();}return refresh_vehicle(activity);}
+    if(action==10||action==12){if(action==12){background_key=-1;tilt_held[0]=0;id6_ui_resume();}return refresh_vehicle(activity);}
     if(action==30||action==31){
         if(!activity||!find_control||!is_visible||!current_page||!turn_prev||!turn_next)return 0;
         void *slide=find_control(activity,30001);

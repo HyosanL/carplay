@@ -1,5 +1,15 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r45 실차 BT 복구 확인 / r46 좌우 틸트 후보:** [증거·구현·검증](id6-r46-horizontal-jog.md).
+> 사용자 BT연결/CarPlay진입 보고＋실제FD91/P1write/IS ON처리 확인. 이전 BT미확인 문장은 역사기록.
+> 새ZIP의 일반진단 session_start_epoch=0, RX미수집.8단계 기어/핸들/사이드브레이크 및 폰 송신은 검증불가.
+> 최종yaw word540/gear31/flags4만존재;31=P나 미수신speed를 추정하지 않는다. rawZIP ignored로컬만.
+> r46은 보관CAN267/원본공개구현 대조의43좌/44우 밀기를 설정 좌↔우 및 홈 페이지로 연결.
+> 기존 활성앱guard 이후만 처리, 회전/중앙누름·기존확인절차 보존. 설치CAN44 실제틸트 수신은 미확인.
+> 첫BT IS ON후 프로세스당1회 자동진단 worker예약.수동선택우선,600초/RX·events각4MiB/직전1개 유지.
+> 최종설치IMG/검증수치/해시는 releases/id6-v5-r46/verification.json 참조. 실제기기r46 검증미완료.
+> 정상판0770/Linux kernel/inode/hash gate 유지, libiap/BT daemon/MCU/CAN 변경없음. 조도/CAN0% 미해결.
+
 > **2026-10-24 r45 통합 설치 후보:** [BT 권한＋설정 조그](id6-r45-bt-and-settings-jog.md).
 > 정상r31/r36 대비 빠진 실행권한0770을 복구하고 시스템 우측5개 제한을11개 실제 버튼으로 교체.
 > 중앙누름만 기존 onClick 실행, 회전은포커스만. 좌측 터치/onResume·뒤로복귀의 잔여 선택/편집 상태 정리.

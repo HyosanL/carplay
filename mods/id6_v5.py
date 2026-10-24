@@ -99,7 +99,7 @@ def previews(tree,out):
         '21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.\n',encoding='utf-8')
 
 
-def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False,focus_overlay=False,bt_startup=False,settings_jog=False):
+def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False,focus_overlay=False,bt_startup=False,settings_jog=False,jog_tilt=False):
     if focus_overlay and home_polish not in ('r39','r40'):
         raise ValueError('Explicit focus overlay requires the independent shortcut UI')
     original=(OTA_TREE/'lib/libzkgui.so').read_bytes()
@@ -132,6 +132,10 @@ def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=
         if dispatcher is None:raise ValueError('Settings jog requires native dispatcher')
         from mods.id6_settings_jog import patch as settings_patch
         data,_=settings_patch(data,original,dispatcher)
+    if jog_tilt:
+        if not settings_jog or not focus_overlay:raise ValueError('Tilt requires the verified settings/focus adapters')
+        from mods.id6_tilt import patch as tilt_patch
+        data,_=tilt_patch(data,original,dispatcher)
     return data
 
 
