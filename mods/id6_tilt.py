@@ -10,11 +10,11 @@ from mods.menu_anchors import find_anchors,widget_offsets
 from mods.id6_settings_jog import global_base
 
 
-def patch(data,pristine,dispatch):
+def patch(data,pristine,dispatch,*,left_home=False):
     e=Elf(data);old=Elf(pristine);base=e.load_end();b=Block()
     anc=find_anchors(old);_,_,activity_off=widget_offsets(old);g=global_base(old)
     ext={'dispatch':dispatch,'sg':g,'mg':anc.G,'ma':anc.G+activity_off,
-         's_done':0x26b290,'s_enter':0x26bb84,'s_back':0x26bc38,
+         's_done':0x26b290,'s_enter':0x26bb84,'s_back':0x26bc38,'s_home':0x26de14,
          'm_done':anc.common_exit,'check':e.plt_stub('_ZN12ZKRadioGroup12setCheckedIDEi')}
     sites=[(0x26b300,'s','r6',0xe5d6900c),(0x22aa70,'m','r4',0xe5d4600c)]
 
@@ -40,8 +40,10 @@ def patch(data,pristine,dispatch):
             b.G(3,'sg');b.I('ldrb r2, [r3, #0x385]');b.I('cmp r0, #1')
             b.I('bne #@s_left');b.I('cmp r2, #0');b.I('bne #@s_done_local')
             restore();b.G(3,'sg');b.I('b #@s_enter')
-            b.L('s_left');b.I('cmp r2, #0');b.I('beq #@s_done_local')
+            b.L('s_left');b.I('cmp r2, #0');b.I('beq #@'+('s_home_local' if left_home else 's_done_local'))
             restore();b.I('b #@s_back')
+            if left_home:
+                b.L('s_home_local');restore();b.G(3,'sg');b.I('mov r2, #0');b.I('b #@s_home')
         else:
             b.I('cmp r0, #1');b.I('moveq r0, #31');b.I('movne r0, #30')
             b.I('str r0, [sp, #20]');b.I('ldr r1, [sp, #8]');b.I('bl #@dispatch')

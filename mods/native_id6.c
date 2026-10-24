@@ -27,6 +27,7 @@ static long (*f_tell)(FILE *);
 static char *(*f_gets)(char *,int,FILE *);
 static int (*p_open)(const char *,int,...),(*p_close)(int);
 static ssize_t (*p_read)(int,void *,size_t),(*p_write)(int,const void *,size_t);
+static off_t (*p_lseek)(int,off_t,int);
 static int (*p_mkdir)(const char *,mode_t),(*p_rename)(const char *,const char *);
 static int (*p_sync)(int);
 static int (*p_unlink)(const char *);
@@ -58,6 +59,8 @@ static void (*set_checked)(void *,int);
 static int (*is_visible)(void *),(*current_page)(void *);
 static void (*turn_next)(void *,int),(*turn_prev)(void *,int);
 static void *(*ui_instance)(void);
+static const char *(*current_app_name)(void *);
+static int (*status_bar_shown)(void *);
 static void (*open_activity)(void *,const char *,void *);
 static int vehicle=-1,background_key=-1;
 static int chooser_ready;
@@ -66,7 +69,7 @@ static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F1
 #define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
 static volatile int capturing,requested,worker_busy;
 static volatile int auto_capture_pending,auto_capture_done,manual_capture_decided,diagnostic_transition;
-static unsigned tilt_held[2];
+static unsigned tilt_held[3];
 static time_t started;
 static time_t started_monotonic;
 static int saved_brightness,blank;
@@ -99,6 +102,7 @@ static int init(resolver r) {
     LOAD(f_open,"fopen");LOAD(f_read,"fread");LOAD(f_write,"fwrite");
     LOAD(f_close,"fclose");LOAD(f_seek,"fseek");LOAD(f_tell,"ftell");LOAD(f_gets,"fgets");
     LOAD(p_open,"open");LOAD(p_read,"read");LOAD(p_write,"write");LOAD(p_close,"close");
+    p_lseek=(void *)r(0,"lseek");
     LOAD(p_mkdir,"mkdir");LOAD(p_rename,"rename");LOAD(p_time,"time");
     p_clock_gettime=(void *)r(0,"clock_gettime");
     LOAD(p_create,"pthread_create");LOAD(p_detach,"pthread_detach");LOAD(p_sleep,"usleep");
@@ -120,6 +124,8 @@ static int init(resolver r) {
     turn_prev=(void *)r(0,"_ZN13ZKSlideWindow14turnToPrevPageEb");
     ui_instance=(void *)r(0,"_ZN13EasyUIContext11getInstanceEv");
     open_activity=(void *)r(0,"_ZN13EasyUIContext12openActivityEPKcP6Intent");
+    current_app_name=(void *)r(0,"_ZNK13EasyUIContext14currentAppNameEv");
+    status_bar_shown=(void *)r(0,"_ZNK13EasyUIContext15isStatusBarShowEv");
     p_system=(void *)r(0,"system");
     p_snprintf=(void *)r(0,"snprintf");p_vsnprintf=(void *)r(0,"vsnprintf");
     p_opendir=(void *)r(0,"opendir");p_readdir=(void *)r(0,"readdir");p_closedir=(void *)r(0,"closedir");
@@ -135,8 +141,10 @@ static int write_file(const char *path,const void *data,size_t size) {
 }
 static void note(const char *message) {status=message;write_file("/tmp/id6-native.status",message,length(message));}
 static unsigned location_session;
+static unsigned location_observed_offset;
 static void location_stop(void){if(p_unlink)p_unlink("/tmp/id6-link.capture");}
 static void location_start(void){
+    location_observed_offset=0;
     location_stop();
     uint32_t token=(uint32_t)started_monotonic+(++location_session)*1000003u;
     const char *message="location capture unavailable: unlink or file initialization failed\n";
@@ -158,6 +166,26 @@ static void event(const char *kind,const char *text) {
 static unsigned long monotonic_ms(void){struct timespec t;
     if(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;
     return (unsigned long)t.tv_sec*1000ul+(unsigned long)t.tv_nsec/1000000ul;}
+/* Passive companion to the unchanged IAP tracer. The time below is the GUI
+ * worker OBSERVATION time, not iPhone event time or proof of tunnel/GNSS loss.
+ * Read only bounded 16-byte metadata; never coordinates or raw phone data. */
+static void sample_iap_requests(void){
+    if(!capturing||!p_lseek||!p_snprintf||location_observed_offset>=22528)return;
+    int fd=p_open("/tmp/id6-location.bin",O_RDONLY|O_NOFOLLOW);if(fd<0)return;
+    unsigned char data[2048];ssize_t n=-1;
+    if(p_lseek(fd,(off_t)location_observed_offset,SEEK_SET)==(off_t)location_observed_offset)n=p_read(fd,data,sizeof(data));
+    p_close(fd);if(n<=0)return;
+    unsigned complete=(unsigned)n&~15u;
+    for(unsigned at=0;at<complete;at+=16){const unsigned char *p=data+at;
+        if(p[0]!='L'||p[1]!='C'||p[2]!='P'||p[3]!='1')continue;
+        unsigned tag,a,b;memcpy(&tag,p+4,4);memcpy(&a,p+8,4);memcpy(&b,p+12,4);
+        if(tag!=2&&tag!=3)continue;
+        char text[200];p_snprintf(text,sizeof(text),"observed_mono_ms=%lu record_offset=%u kind=%s mask=%u rate_raw=%u observation_not_iphone_timestamp=1 tunnel_flag=unknown",
+            monotonic_ms(),location_observed_offset+at,tag==2?"start_dispatch":"stop_dispatch",a,b);
+        event("IAP_REQUEST_OBSERVED",text);
+    }
+    location_observed_offset+=complete;
+}
 /* Passive bounded stream recognizer. Never sends or acknowledges anything.
  * Only channel5 RX is interpreted; WIRE is the pre-write buffer, not a pin trace. */
 struct can_stream {unsigned char data[4096];unsigned used,valid,bad;};
@@ -536,6 +564,7 @@ static void *worker(void *unused) {
     int previous_brightness=-1;unsigned sample_ticks=0;
     for(;;){
         if(__sync_lock_test_and_set(&auto_capture_pending,0))start_automatic_capture();
+        if(capturing)sample_iap_requests();
         /* Start snapshots already cover startup; defer periodic sampling to
          * avoid competing with the initial handshake packet burst. */
         if(capturing&&++sample_ticks%5==0)platform_sample();
@@ -649,6 +678,33 @@ static int jog_tilt(const uintptr_t *args){
     if(p_snprintf){char text[100];p_snprintf(text,sizeof(text),"context=%u key=%02x phase=31 direction=%s",context,key,key==0x43?"left":"right");event("JOG_TILT",text);}
     return key==0x43?-1:1;
 }
+static int left_home(const uintptr_t *args){
+    if(!args||!args[0]||!args[1])return 0;
+    const unsigned char *p=(const unsigned char *)args[1];
+    if(p[4]!=0xd0||p[10]!=0x4b||p[11]!=0x81||p[12]||p[13]!=0x43)return 0;
+    if(p[14]==0x30){tilt_held[2]=0;return 0;}
+    if(p[14]!=0x31||blank||!ui_instance||!current_app_name||!status_bar_shown)return 0;
+    void *ui=ui_instance();if(!ui)return 0;
+    if(status_bar_shown(ui))return 0; /* preserve the original overlay gate */
+    const char *name=current_app_name(ui);if(!name)return 0;
+    int submenu=0,allowed=0;
+    if(equal(name,"mainActivity")){
+        if(!find_control||!is_visible)return 0;
+        const int slides[]={30003,30002,30004};
+        for(unsigned i=0;i<3;i++){void *s=find_control((void *)args[0],slides[i]);
+            if(s&&is_visible(s)){submenu=slides[i];break;}}
+        if(!submenu)return 0;
+    }else{
+        const char *pages[]={"btsettingActivity","btMusicActivity","musicActivity","videoActivity","eqActivity","bgActivity","carActivity","linkhelpActivity","linkDisplayAdjustActivity"};
+        for(unsigned i=0;i<sizeof(pages)/sizeof(pages[0]);i++)if(equal(name,pages[i]))allowed=1;
+        if(!allowed||!open_activity)return 0;
+    }
+    if(tilt_held[2])return 1;
+    tilt_held[2]=0x43;
+    event("JOG_HOME",submenu?"native submenu existing Back callback":"whitelisted native page -> mainActivity; not phone/camera/call/factory");
+    if(submenu)return submenu; /* ARM adapter calls the existing tile Back. */
+    open_activity(ui,"mainActivity",0);return 1;
+}
 /* action 1/2 factory codes; 3 RX gate; 4/5 screen blank/wake.
  * Invoked on the native UI thread for screen actions only.
  */
@@ -661,6 +717,7 @@ int id6_native(unsigned action,void *activity,resolver r) {
             auto_capture_pending=1;schedule();}
         if(error)*error=before;return result;}
     if(action==85)return jog_tilt((const uintptr_t *)activity);
+    if(action==87)return left_home((const uintptr_t *)activity);
     if(action>=80&&action<=84){const uintptr_t *a=(const uintptr_t *)activity;
         if(action==84)tilt_held[1]=0;
         return a?id6_settings_jog(action,(void *)a[0],(int *)a[1]):0;}

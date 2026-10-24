@@ -1,5 +1,20 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r47 설정 조그 UI / 왼쪽 밀기 홈 복귀:** [구현·시험·한계](id6-r47-settings-and-left-home.md).
+> 사용자가 사진 대신 시뮬레이션 요청. 6설정FTU의204개 장식 상태를 투명 테두리로 교체,
+> primary1920x720의34개 장식 좌표를 실제 레이블/슬라이더/버튼에 정렬. 원래 입력/콜백/범위 유지.
+> 주 설정45선택·편집 상태 미리보기. 날짜 확인 버튼은 후순위 그림에도 보이도록 바깥 여백 포함.
+> 설정에서 왼쪽 밀기=편집 종료→좌측 탭→홈. 내비/통신/미디어 하위는 기존 Back콜백 재사용.
+> BT/음악/동영상 등 명시 native whitelist만 홈복귀. CarPlay/카메라/통화/공장/키보드/미확인 앱 제외.
+> 기존 libiap는 변경하지 않고 LCP1 요청 start/stop/mask/rate를 GUI worker 관측 monotonic시각과 함께 기록.
+> 이 시각은 아이폰 사건시각/GPS fix-lost가 아니며, 터널 flag는 미식별. 밝기 자동전환 변경 없음.
+> 최신 r46 실차 기어 재현에서 D33/R32/N34/P31, 조향 좌27/우1074/중앙541..543 확인.
+> 기존 P34/조향모델은 이번 UI판에서 변경하지 않았으며 후속 교정 필요. 폰 수신/활용 증거는 없음.
+> 최신 원본 ZIP/개인 분석은 ignored build/device-logs/20261024-r46-maneuvers/ 에만 보관.
+> r47 IMG=20,423,228bytes, 여유266,240; Linux kernel2,247inode0770/최종2,197SHA 검증.
+> 최종 artifact/source/test 수치는 releases/id6-v5-r47/verification.json. 실차 UI/틸트 검증은 미완료.
+> libiap/BT daemon/MCU/CAN/홈 그림 보존. CAN0%/독립조도 전환 미해결; 자동flash/main merge 없음.
+
 > **2026-10-24 r45 실차 BT 복구 확인 / r46 좌우 틸트 후보:** [증거·구현·검증](id6-r46-horizontal-jog.md).
 > 사용자 BT연결/CarPlay진입 보고＋실제FD91/P1write/IS ON처리 확인. 이전 BT미확인 문장은 역사기록.
 > 새ZIP의 일반진단 session_start_epoch=0, RX미수집.8단계 기어/핸들/사이드브레이크 및 폰 송신은 검증불가.

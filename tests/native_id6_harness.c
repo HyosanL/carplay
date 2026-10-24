@@ -162,6 +162,12 @@ int main(int argc,char **argv) {
     yaw_gear[2]=0x32;vehicle_frame(5,0xd0,yaw_gear,3,1);
     assert(yaw_value.flags==1&&!yaw_value.angle_ms&&!yaw_value.speed_ms);
     assert(serial_device_opens==0);
+    /* Inject this deterministic payload fixture before allowing the async
+     * worker's first DISPLAY_READBACK/export writes. The production event
+     * writer deliberately drops/counts contended writes (it must never block
+     * the UART). Expecting every fixture record during that race is invalid.
+     * Other harnesses exercise concurrent automatic start/stop separately. */
+    assert(!worker_busy);worker_busy=1;
     assert(id6_native(1,0,lookup)==1);assert(id6_native(3,0,lookup)==1);
     unsigned char packet[]={0x10,0x04,0x00};
     uintptr_t tx[]={5,0xde,(uintptr_t)packet,3};
@@ -204,6 +210,7 @@ int main(int argc,char **argv) {
     event("TEST","must not grow past file cap");assert(event_dropped==dropped_before+1);
     f=test_fopen("/tmp/id6-events.log","r+");assert(f);assert(fseek(f,0,SEEK_END)==0);assert(ftell(f)==4194300);
     assert(ftruncate(fileno(f),saved_size)==0);fclose(f);
+    worker_busy=0;schedule();
     usleep(100000);
     f=test_fopen("/tmp/id6-rx.log","a");fputs("AA 55 RX\n",f);fclose(f);
     assert(id6_native(2,0,lookup)==1);assert(id6_native(3,0,lookup)==0);
