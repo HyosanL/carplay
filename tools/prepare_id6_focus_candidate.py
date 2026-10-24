@@ -1,7 +1,7 @@
-"""Compile a UI-only review tree on the existing Ubuntu VM, never a flash IMG.
+"""Build root/settings focus candidates, with explicit r43/r45 deployment mode.
 
-Keep the published r42 IAP and all BT files byte-identical. BT recovery is NOT
-claimed: review this UI separately before any future integrated device release.
+Keep the r42 IAP. Deployment uses real Linux and final inode permission gates;
+hardware Bluetooth/jog recovery is not implied by package/emulation checks.
 """
 import hashlib
 import json
@@ -25,11 +25,12 @@ from zkfw.image import wrap_sqfs,unpack
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'build/id6-r42-20261024-102441-be83fd'
-SOURCES=('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/bluetooth_power_diagnostics.h',
+SOURCES=('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/id6_settings_ui.h','mods/bluetooth_power_diagnostics.h',
          'tests/native_id6_harness.c','tests/native_home_ui_harness.c','tests/native_focus_overlay_harness.c',
-         'tests/native_bluetooth_power_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh')
+         'tests/native_bluetooth_power_harness.c','tests/native_settings_jog_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh')
 INTEGRATION=('mods/id6_v5.py','mods/id6_home_polish.py','mods/id6_r39.py','mods/id6_focus_ui.py',
-             'mods/id6_settings_focus.py','mods/bluetooth_startup_patch.py','tools/prepare_id6_focus_candidate.py')
+             'mods/id6_settings_focus.py','mods/bluetooth_startup_patch.py','mods/id6_settings_jog.py',
+             'tools/verify_image_permissions.py','zkfw/squashfs_read.py','tools/prepare_id6_focus_candidate.py')
 
 
 def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -79,19 +80,23 @@ def settings_preview(tree,out):
     canvas.save(out/'settings-before-after.jpg',quality=96,subsampling=0)
 
 
-def build(*,deploy=False):
+def build(*,deploy=False,revision='r43'):
+    if revision not in ('r43','r45') or (revision=='r45' and not deploy):raise ValueError('Unsupported candidate revision')
     os.chdir(ROOT);verify(BASE/'pack-tree',BASE/'manifest.json')
     old=(BASE/'pack-tree/lib/libzkgui.so').read_bytes()
     args=dict(native_helper=True,grid_cols=3,main_indices=(0,1,2,4,7,6),details=True,
               diagnostic_events=True,home_polish='r39')
     if build_library(**args)!=old:raise ValueError('Current legacy builder no longer reproduces published GUI')
-    new=build_library(**args,focus_overlay=True,bt_startup=deploy)
+    new=build_library(**args,focus_overlay=True,bt_startup=deploy,settings_jog=revision=='r45')
     if not deploy and new[0x136000:0x144000]!=old[0x136000:0x144000]:raise ValueError('BT text changed')
-    out=ROOT/'build'/(('id6-r43-' if deploy else 'id6-focus-review-')+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]);out.mkdir()
+    out=ROOT/'build'/((('id6-'+revision+'-') if deploy else 'id6-focus-review-')+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]);out.mkdir()
     tree=out/'pack-tree';shutil.copytree(BASE/'pack-tree',tree);report=apply(tree)
     if deploy:
         from mods.id6_settings_focus import apply as settings_focus
         report['settings_focus']=settings_focus(tree)
+        if revision=='r45':
+            from mods.id6_settings_jog import apply_ui as settings_jog_ui
+            report['settings_jog']=settings_jog_ui(tree)
     (tree/'lib/libzkgui.so').write_bytes(new)
     client=paramiko.SSHClient();client.load_host_keys(str(Path.home()/'.ssh/id6-vm-known-hosts'))
     client.set_missing_host_key_policy(paramiko.RejectPolicy());logs=[]
@@ -117,7 +122,8 @@ def build(*,deploy=False):
         rects={}
         for source,name in [('tests/native_home_ui_harness.c','legacy-ui'),
                             ('tests/native_focus_overlay_harness.c','root-focus'),
-                            ('tests/native_bluetooth_power_harness.c','bt-power')]:
+                            ('tests/native_bluetooth_power_harness.c','bt-power'),
+                            *([('tests/native_settings_jog_harness.c','settings-jog')] if revision=='r45' else [])]:
             extra=' "$(mktemp -d /tmp/id6-bt-test.XXXXXXXX)"' if name=='bt-power' else ''
             text=execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread '+source+' -ldl -o '+name+' && ./'+name+extra)
             for line in text.splitlines():
@@ -141,7 +147,7 @@ def build(*,deploy=False):
             sources_sha256=source_hashes,native_bt_power_harness=True,
             physical_touch_or_jog_verified=False,flash_image_created=False,release_created=False)
         if deploy:
-            report.update(revision='r43-bt-power-test',base='published r42',
+            report.update(revision=revision+'-bt-power-test',base='published r42',
                 bt_startup_wait_ms=10000,bt_retry='explicit click after observed worker failure; no duplicate active/queued worker',
                 bt_log='64KiB per process plus one previous; independent of diagnostic start',
                 bluetooth_recovery_verified=False,device_failure_cause_proven=False,
@@ -152,9 +158,15 @@ def build(*,deploy=False):
                 for p in sorted(tree.rglob('*')):tar.add(p,arcname=p.relative_to(tree).as_posix(),recursive=False)
             s=client.open_sftp();s.put(str(archive),remote+'/tree.tar')
             execute('mkdir '+shlex.quote(remote+'/source-tree')+' && tar --no-same-owner -xf '+shlex.quote(remote+'/tree.tar')+' -C '+shlex.quote(remote+'/source-tree'))
-            execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/UI-ID6-r43-bt-test.sqfs'),sudo=True)
-            sqfs=out/'UI-ID6-r43-bt-test.sqfs';s.get(remote+'/UI-ID6-r43-bt-test.sqfs',str(sqfs));s.close()
-            image=out/'UI-ID6-r43-bt-test.img';report['wrapped']=wrap_sqfs(sqfs,image,max_bytes=report['max_wrapped_bytes'])
+            stem='UI-ID6-r45' if revision=='r45' else 'UI-ID6-r43-bt-test'
+            execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/'+stem+'.sqfs'),sudo=True)
+            if 'KERNEL_ALL_INODE_PERMISSIONS_OK' not in '\n'.join(logs):raise ValueError('Missing kernel permission gate')
+            sqfs=out/(stem+'.sqfs');s.get(remote+'/'+stem+'.sqfs',str(sqfs));s.close()
+            image=out/(stem+'.img');report['wrapped']=wrap_sqfs(sqfs,image,max_bytes=report['max_wrapped_bytes'])
+            from tools.verify_image_permissions import verify as verify_modes
+            report['permission_audit']=verify_modes(image,expected_files=after)
+            report['linux_mounted_all_inode_permissions_checked']=True
+            report['native_settings_jog_harness']=revision=='r45'
             report.update(img_sha256=sha(image),sqfs_sha256=sha(sqfs),img_bytes=image.stat().st_size,
                 spare_bytes=report['max_wrapped_bytes']-image.stat().st_size,
                 linux_kernel_mount_and_full_tree_diff=True,flash_image_created=True)

@@ -90,6 +90,7 @@ static int append(char *d,size_t cap,const char *a,const char *b) {
     for(size_t i=0;i<n;i++)d[i]=a[i];for(size_t i=0;i<=m;i++)d[n+i]=b[i];return 1;
 }
 #include "id6_home_ui.h"
+#include "id6_settings_ui.h"
 static int init(resolver r) {
     if(resolve)return 1;
 #define LOAD(var,name) var=(void *)r(0,name);if(!var)return 0
@@ -624,6 +625,8 @@ int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
     if(action>=70&&action<=79){int *error=p_errno?p_errno():0;int before=error?*error:0;
         int result=bt_diagnostic(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
+    if(action>=80&&action<=84){const uintptr_t *a=(const uintptr_t *)activity;
+        return a?id6_settings_jog(action,(void *)a[0],(int *)a[1]):0;}
     if(action==45){const uintptr_t *a=(const uintptr_t *)activity;
         return a?id6_ui_focus_select((void *)a[0],(int)a[1]):0;}
     if(action==41)return id6_ui_open(activity);

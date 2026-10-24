@@ -1,5 +1,27 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r45 통합 설치 후보:** [BT 권한＋설정 조그](id6-r45-bt-and-settings-jog.md).
+> 정상r31/r36 대비 빠진 실행권한0770을 복구하고 시스템 우측5개 제한을11개 실제 버튼으로 교체.
+> 중앙누름만 기존 onClick 실행, 회전은포커스만. 좌측 터치/onResume·뒤로복귀의 잔여 선택/편집 상태 정리.
+> 기본1920x720 settingsActivity 대상. 다른 탭의 원래 편집·미확인 물리 틸트 키는 바꾸지 않음.
+> 회귀1528시험＋Ubuntu5 C harness/kernel2202inode권한/final2153hash 통과. 실차 BT·조그 검증은 미완료.
+> build/id6-r45-20261024-191154-c303e7/UI-ID6-r45.img;20,415,036bytes/여유274,432.
+> SHA ec6969350187d364dfe1fbe26bf764d6810cb2ae136ce0f9e88d6df4d90af390.
+> r43 대비8파일 내용만변경(GUI/helper/설정FTU6). libiap/홈/폰연결라이브러리 등2145파일 동일.
+> BT 부팅 표식r43 유지. r44는권한단독로컬검증본이며 선행설치불필요, 설치에는r45만 사용.
+> IMG/체크섬만공개. raw ZIP로컬유지, main/자동flash없음. CAN0%/독립조도 미해결.
+
+> **2026-10-24 r43 실차 실패 분석 / r44 권한 복구:** [증거·수정·검증](id6-r44-executable-permissions.md).
+> r43 BT worker2회 모두 FD=-1,10초 대기 초과. 스위치와 재시도는 실행, write/IS/ST0회.
+> 실제 IMG inode 비교: 정상r31/r36 blink/lylinkapp0770, r41/r43은0664로 실행 불가. SHA만 본 검증의 누락.
+> r44는 r43의2,153파일 내용 모두 그대로, root:root0770 복구. 부팅 표식r43 유지가 의도된 동작.
+> Linux 실제 exec errno13 재현, kernel2202개 inode권한/소유권, final2153hash 통과. 회귀1507시험.
+> build/id6-r44-20261024-184625-32306a/UI-ID6-r44.img;20,415,036bytes/SHA b8cc7083...841c54fb.
+> BT 실차 복구 미확인; 정차 BT/CarPlay 확인 후 USB종료/내보내기. raw ZIP은ignored build/device-logs만.
+> **새 실차 UI 피드백:** 설정 좌측/우측 조그 전환 불완전, 우측 시스템은5개까지만 이동. r44에는 미수정.
+> 원본 callback26b24c, global tab+2f4/rightMode+385/rightIndex+388, system forward26be88에max4 확인.
+> CAN0%/독립조도 미해결. 자동flash/main merge 없음. IMG/체크섬만공개, 전체트리ZIP공개보류 유지.
+
 > **2026-10-24 r43 BT 전원 시험 설치판 / 설정 빈 블록 수정:** [변경·시험·한계](id6-r43-bt-power-trial.md).
 > 사용자 요청에 따라 실제 설치 IMG 생성. 설정6개 FTU의30개 불투명 확인 표시를 투명 테두리로 교체,
 > 버튼 텍스트·콜백 보존. 아래 UI 검토본의 홈/하위 조그 루트 프레임 수정도 포함.

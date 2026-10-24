@@ -125,10 +125,12 @@ _TABLE_CACHE: dict[str, tuple] = {}
 def _load_tables(payload: bytes, sb: Superblock):
     key = (id(payload), sb.inode_table, sb.dir_table, sb.frag_table, sb.export_table)
     cached = _TABLE_CACHE.get("last")
-    if cached is not None and cached[0] == key:
+    if cached is not None and cached[0] == key and cached[2] is payload:
         return cached[1]
     result = _load_tables_uncached(payload, sb)
-    _TABLE_CACHE["last"] = (key, result)
+    # Retain the object too: Python may recycle id() after a previous IMG is
+    # freed. A stale inode cache must not validate a different IMG's permissions.
+    _TABLE_CACHE["last"] = (key, result, payload)
     return result
 
 

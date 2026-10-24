@@ -15,7 +15,7 @@ from mods.carplay_speed_patch import apply as patch_iap
 ROOT=Path(__file__).resolve().parents[1]
 LIMIT=20689468
 BASE=ROOT/'build/id6-r39-20261020-202157-11d53e'
-NATIVE_SOURCES=('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/bluetooth_power_diagnostics.h')
+NATIVE_SOURCES=('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/id6_settings_ui.h','mods/bluetooth_power_diagnostics.h')
 
 
 def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()

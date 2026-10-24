@@ -78,7 +78,7 @@ def build(host,port,user,password,revision='r28'):
         remote=home+'/Shared/'+run
         execute('mkdir -p '+shlex.quote(remote+'/mods/vendor')+' '+shlex.quote(remote+'/tools')+' '+shlex.quote(remote+'/tests'))
         s=client.open_sftp()
-        for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/bluetooth_power_diagnostics.h','tests/native_id6_harness.c','tests/native_home_ui_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh'):
+        for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/id6_settings_ui.h','mods/bluetooth_power_diagnostics.h','tests/native_id6_harness.c','tests/native_home_ui_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh'):
             with s.file(remote+'/'+name,'wb') as f:f.write((ROOT/name).read_bytes().replace(b'\r\n',b'\n'))
         execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-r19-test.XXXXXX)"')
         if revision in ('r38','r39'):
@@ -134,7 +134,7 @@ def build(host,port,user,password,revision='r28'):
         manifest['native_helper_source_sha256']=hashlib.sha256((ROOT/'mods/native_id6.c').read_bytes().replace(b'\r\n',b'\n')).hexdigest()
         manifest['native_helper_source_encoding']='UTF-8; LF normalized before Ubuntu compilation'
         manifest['native_helper_sources_sha256']={name:hashlib.sha256((ROOT/name).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
-            for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/bluetooth_power_diagnostics.h')}
+            for name in ('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/id6_settings_ui.h','mods/bluetooth_power_diagnostics.h')}
         manifest['native_helper_sha256']=hashlib.sha256(helper.read_bytes()).hexdigest()
         if runtime:
             manifest['carplay_speed_runtime_sha256']=hashlib.sha256(runtime.read_bytes()).hexdigest()
