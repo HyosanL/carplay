@@ -6,7 +6,7 @@ from mods.menu_port import Block,b_word
 from mods.menu_anchors import find_anchors,widget_offsets
 
 
-def patch(data,pristine,dispatch,*,independent=False):
+def patch(data,pristine,dispatch,*,independent=False,focus_overlay=False):
     e=Elf(data);old=Elf(pristine);anc=find_anchors(old);_,_,activity_off=widget_offsets(old)
     base=e.load_end();b=Block();ext={'dispatch':dispatch,'G':anc.G,'activity':anc.G+activity_off,
         'checked':e.plt_stub('_ZN12ZKRadioGroup12setCheckedIDEi'),
@@ -14,13 +14,20 @@ def patch(data,pristine,dispatch,*,independent=False):
     # Before every existing hover-selection call, repair its coordinate space.
     # Preserve all original args/flags/VFP and the original return address.
     b.L('checked_hook');b.I('push {r0-r12, lr}');b.I('vpush {d0-d7}')
-    b.I('mrs r12, cpsr');b.I('sub sp, sp, #8');b.I('str r12, [sp]')
+    frame=16 if focus_overlay else 8
+    b.I('mrs r12, cpsr');b.I(f'sub sp, sp, #{frame}');b.I('str r12, [sp]')
     b.I('vmrs r12, fpscr');b.I('str r12, [sp, #4]')
     b.G(4,'G');b.I('ldr r4, [r4, #0x7c]');b.I('cmp r4, #0');b.I('beq #@checked_done')
     b.I('cmp r0, r4');b.I('bne #@checked_done');b.G(1,'activity');b.I('ldr r1, [r1]')
-    b.I('mov r0, #42');b.I('bl #@dispatch')
+    if focus_overlay:
+        # Native action45 receives {activity, requested checkedID}; do NOT
+        # rediscover an internal RadioButton as a stand-alone ZKBase control.
+        b.I('str r1, [sp, #8]');b.I('ldr r2, [sp, #84]');b.I('str r2, [sp, #12]')
+        b.I('add r1, sp, #8');b.I('mov r0, #45');b.I('bl #@dispatch')
+    else:
+        b.I('mov r0, #42');b.I('bl #@dispatch')
     b.L('checked_done');b.I('ldr r12, [sp, #4]');b.I('vmsr fpscr, r12')
-    b.I('ldr r12, [sp]');b.I('msr cpsr_f, r12');b.I('add sp, sp, #8')
+    b.I('ldr r12, [sp]');b.I('msr cpsr_f, r12');b.I(f'add sp, sp, #{frame}')
     b.I('vpop {d0-d7}');b.I('pop {r0-r12, lr}');b.I('b #@checked')
     # The visible navigation tile is itself a direct connected-link entry.
     entry=old.sym('_ZN12mainActivity16onSlideItemClickEP13ZKSlideWindowi')

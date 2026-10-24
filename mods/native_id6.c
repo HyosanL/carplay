@@ -430,6 +430,7 @@ static void platform_sample(void){
         p_snprintf(text,sizeof(text),"mono_ms=%lu file=%s readable=%d data=%s",monotonic_ms(),files[i],n>=0,data);event("PLATFORM_SAMPLE",text);
     }
 }
+#include "bluetooth_power_diagnostics.h"
 static int export_volume(const char *mount) {
     char dir[600],path[640];if(!append(dir,sizeof(dir),mount,"/ID6-DIAG-NATIVE"))return 0;
     if(!owned_directory(dir))return 0;
@@ -449,6 +450,7 @@ static int export_volume(const char *mount) {
                 append(path,sizeof(path),dir,name);copy_file(src,path,4096);}}
         p_closedir(d);}}
     append(path,sizeof(path),dir,"/id6-events.log");copy_file("/tmp/id6-events.log",path,4194304);
+    export_bt_diagnostic(dir);
     append(path,sizeof(path),dir,"/iap2-location.bin");copy_file("/tmp/id6-location.bin",path,65536);
     append(path,sizeof(path),dir,"/iap2-location-status.txt");copy_file("/tmp/id6-location.status",path,4096);
     export_location_inventory(dir);
@@ -620,9 +622,13 @@ static const char *vehicle_layout(const char *original) {
 __attribute__((visibility("default")))
 int id6_native(unsigned action,void *activity,resolver r) {
     if(!init(r))return 0;
+    if(action>=70&&action<=79){int *error=p_errno?p_errno():0;int before=error?*error:0;
+        int result=bt_diagnostic(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
+    if(action==45){const uintptr_t *a=(const uintptr_t *)activity;
+        return a?id6_ui_focus_select((void *)a[0],(int)a[1]):0;}
     if(action==41)return id6_ui_open(activity);
     if(action==42)return id6_ui_focus(activity);
-    if(action==43){ui_jog_shortcut=0;id6_ui_refresh(activity);return 1;}
+    if(action==43){ui_jog_shortcut=0;id6_ui_focus_cancel(activity);id6_ui_refresh(activity);return 1;}
     if(action==44)return ui_jog_shortcut?id6_ui_open(activity):0;
     if(action>=50&&action<=65)return id6_ui_rotate(action,activity);
     if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;

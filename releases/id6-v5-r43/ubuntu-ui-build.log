@@ -1,0 +1,90 @@
+mktemp -d /tmp/id6-focus.XXXXXXXX
+/tmp/id6-focus.UkneKjAU
+
+mkdir /tmp/id6-focus.UkneKjAU/mods /tmp/id6-focus.UkneKjAU/tests /tmp/id6-focus.UkneKjAU/tools
+
+cd /tmp/id6-focus.UkneKjAU && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_home_ui_harness.c -ldl -o legacy-ui && ./legacy-ui
+NATIVE_HOME_UI_TESTS_OK
+
+cd /tmp/id6-focus.UkneKjAU && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_focus_overlay_harness.c -ldl -o root-focus && ./root-focus
+FOCUS 30001 0 157 75 495 62
+FOCUS 30001 1 712 75 495 62
+FOCUS 30001 2 1267 75 495 62
+FOCUS 30001 3 157 75 495 62
+FOCUS 30001 4 712 75 495 62
+FOCUS 30001 5 1267 75 495 62
+FOCUS 30002 0 66 130 420 62
+FOCUS 30002 1 522 130 420 62
+FOCUS 30002 2 978 130 420 62
+FOCUS 30002 3 1434 130 420 62
+FOCUS 30003 0 66 130 420 62
+FOCUS 30003 1 522 130 420 62
+FOCUS 30003 2 978 130 420 62
+FOCUS 30004 0 66 130 420 62
+FOCUS 30004 1 522 130 420 62
+FOCUS 30004 2 978 130 420 62
+NATIVE_ROOT_FOCUS_TESTS_OK
+
+cd /tmp/id6-focus.UkneKjAU && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_bluetooth_power_harness.c -ldl -o bt-power && ./bt-power "$(mktemp -d /tmp/id6-bt-test.XXXXXXXX)"
+In file included from tests/native_bluetooth_power_harness.c:4:
+tests/native_id6_harness.c: In function ‘unused_native_main’:
+tests/native_id6_harness.c:214:35: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  214 |     char location_status[256]={0};fread(location_status,1,sizeof(location_status)-1,f);fclose(f);
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:217:31: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  217 |     char can_report[2048]={0};fread(can_report,1,sizeof(can_report)-1,f);fclose(f);
+      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:223:27: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  223 |     char events[8192]={0};fread(events,1,sizeof(events)-1,f);fclose(f);
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NATIVE_BT_POWER_DIAGNOSTICS_OK
+
+cd /tmp/id6-focus.UkneKjAU && gcc -O2 -fwrapv -fno-builtin -pthread tests/native_id6_harness.c -ldl -o native-test && ./native-test "$(mktemp -d /tmp/id6-focus-test.XXXXXXXX)"
+tests/native_id6_harness.c: In function ‘main’:
+tests/native_id6_harness.c:214:35: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  214 |     char location_status[256]={0};fread(location_status,1,sizeof(location_status)-1,f);fclose(f);
+      |                                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:217:31: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  217 |     char can_report[2048]={0};fread(can_report,1,sizeof(can_report)-1,f);fclose(f);
+      |                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+tests/native_id6_harness.c:223:27: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  223 |     char events[8192]={0};fread(events,1,sizeof(events)-1,f);fclose(f);
+      |                           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NATIVE_LOG_EXPORT_AND_WAKE_TESTS_OK
+
+bash /tmp/id6-focus.UkneKjAU/tools/build_id6_native.sh /tmp/id6-focus.UkneKjAU/libid6native.so
+ID6_NATIVE_HELPER_BUILD_OK
+
+mkdir /tmp/id6-focus.UkneKjAU/source-tree && tar --no-same-owner -xf /tmp/id6-focus.UkneKjAU/tree.tar -C /tmp/id6-focus.UkneKjAU/source-tree
+
+sudo -S -p '' bash /tmp/id6-focus.UkneKjAU/tools/build_canbus_diag_vm.sh /tmp/id6-focus.UkneKjAU/source-tree /tmp/id6-focus.UkneKjAU/UI-ID6-r43-bt-test.sqfs
+Build workspace retained for inspection: /tmp/canbus-diag.mMgUEc
+Parallel mksquashfs: Using 2 processors
+Creating 4.0 filesystem on /tmp/canbus-diag.mMgUEc/out.sqfs, block size 131072.
+
+Exportable Squashfs 4.0 filesystem, xz compressed, data block size 131072
+	compressed data, compressed metadata, compressed fragments,
+	compressed xattrs, compressed ids
+	duplicates are removed
+Filesystem size 19935.68 Kbytes (19.47 Mbytes)
+	43.45% of uncompressed filesystem size (45883.03 Kbytes)
+Inode table size 14434 bytes (14.10 Kbytes)
+	20.14% of uncompressed inode table size (71670 bytes)
+Directory table size 18688 bytes (18.25 Kbytes)
+	31.04% of uncompressed directory table size (60209 bytes)
+Number of duplicate files found 99
+Number of inodes 2202
+Number of files 2153
+Number of fragments 123
+Number of symbolic links 0
+Number of device nodes 0
+Number of fifo nodes 0
+Number of socket nodes 0
+Number of directories 49
+Number of ids (unique uids + gids) 1
+Number of uids 1
+	root (0)
+Number of gids 1
+	root (0)
+KERNEL_MOUNT_AND_FULL_TREE_DIFF_OK
+c20cf52c404fd414cb30adc631477037ada00d84fd6c25371a18db0d5f722033  /tmp/id6-focus.UkneKjAU/UI-ID6-r43-bt-test.sqfs

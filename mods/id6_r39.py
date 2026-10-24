@@ -18,8 +18,8 @@ def target(word,at):
     return at+8+(n-(1<<24) if n&0x800000 else n)*4
 
 
-def patch(data,pristine,dispatch):
-    data,focus=focus_patch(data,pristine,dispatch,independent=True)
+def patch(data,pristine,dispatch,*,focus_overlay=False):
+    data,focus=focus_patch(data,pristine,dispatch,independent=True,focus_overlay=focus_overlay)
     e=Elf(data);old=Elf(pristine);anc=find_anchors(old);_,_,off=widget_offsets(old)
     base=e.load_end();b=Block();ext=dict(dispatch=dispatch,G=anc.G,activity=anc.G+off,
         checked=e.plt_stub('_ZN12ZKRadioGroup12setCheckedIDEi'),exit=anc.common_exit)

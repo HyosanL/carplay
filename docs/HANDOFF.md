@@ -1,5 +1,31 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r43 BT 전원 시험 설치판 / 설정 빈 블록 수정:** [변경·시험·한계](id6-r43-bt-power-trial.md).
+> 사용자 요청에 따라 실제 설치 IMG 생성. 설정6개 FTU의30개 불투명 확인 표시를 투명 테두리로 교체,
+> 버튼 텍스트·콜백 보존. 아래 UI 검토본의 홈/하위 조그 루트 프레임 수정도 포함.
+> 원본 BT serial 준비 대기2.5→10초; 실패 종료 확인＋FD 없음＋OFF＋사용자 클릭에서만 원본 init 재시도.
+> 부팅부터 worker/click/serial/write/IS/ST 메타데이터64KiB＋이전1개. 진단 시작 없이 종료/내보내기로 수집.
+> r42 libiap/속도·실험 yaw 유지. BT FTU/daemon·MCU/CAN·페어링 변경 없음. 실차 원인/복구 미확인.
+> 1,479시험＋Ubuntu4 C harness, Linux xz/128KiB/kernel/full-tree/final2,153hash 통과.
+> IMG20,415,036bytes/여유274,432bytes/SHA bc28d427...57ad9e7.
+> build/id6-r43-20261024-144013-fdef34/UI-ID6-r43-bt-test.img; releases/id6-v5-r43 메타데이터.
+> 설치 후 정차 BT켜기→필요시10초 후1회 재시도→성공/실패 ZIP내보내기. 초기화/페어링 삭제 필요 없음.
+> CAN0%/독립조도 미해결. 자동flash/main merge 없음. 아래 'IMG 없음'은 이전 UI 단독 검토 당시 기록.
+
+> **2026-10-24 조그 테두리 UI 수정 / 설치 IMG 없음:** [설계·검증·미리보기](id6-focus-overlay-2026-10-24.md).
+> 라디오 그림 대신 일반 루트 컨트롤 하나로 제목 프레임 표시. action45로 실제 checkedID 전달.
+> 홈/하위/해상도/shortcut/blank/터치 취소·복귀 검증. ARM/FTU524시험 및 Ubuntu3harness 통과.
+> build/id6-focus-review-20261024-120312-6a61cb/ 에 최종 검토 트리/갤러리/검증. 실기 미확인.
+> `focus_overlay=True` builder＋id6_focus_ui.apply를 함께 적용. libiap/BT/MCU/CAN 변경 없음.
+> BT OFF 고착은 여전히 미해결. 이번 UI 검토본은 IMG·릴리스·장치 쓰기를 만들지 않음.
+
+> **2026-10-24 사용자 증상 재정정 / BT 전원 경로 조사:** [직접 스위치 분석](bluetooth-power-switch-2026-10-24.md).
+> 휴대폰 페어링 문제가 아니라 헤드유닛 BT 스위치 자체 OFF→ON 불가. r31 복구 정상, 실패 r41 ZIP 없음.
+> 실제 클릭 ID20011→power_on→AT#P1→BT serial write 경로 r36/r41 ARM12시험 동일.
+> 포트 없음/전송 실패에도 설정만 저장하고, 응답 없이 ON을 만들지 않는다. BT서비스/IS·ST RX 실제 증거 미확보.
+> **아래 r42는 별도 iAP 교착 후보일 뿐 이 전원 스위치 증상의 원인·복구를 입증하지 못했다.**
+> 이번 조사는 offline audit/test/doc만 추가. 앱/IMG/페어링/기기 설정 변경·새 릴리스 없음.
+
 > **2026-10-24 r42 Bluetooth 회귀 수정 후보:** [비교/재현/수정/검증](id6-r42-bluetooth-bootstrap.md).
 > 사용자 r41 BT OFF/켜기불가, r31복구 정상. 기존 r35/r36 ZIP의 CarPlay 연결/영상 시작 재확인: 마지막 정상 로그r36.
 > r41이 다른 iAP 세션 종료에도 송신 잠금을 먼저 기다리는 결함을 ARM에서 재현(30k명령/1666yield).

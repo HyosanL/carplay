@@ -5,7 +5,8 @@ static void (*ui_set_rect)(void *,const struct id6_ui_rect *);
 static int (*ui_link_type)(void);
 static void (*ui_button_pic)(void *,int,const char *);
 static int ui_type=-1,ui_jog_shortcut,ui_selected=-1;
-static void id6_ui_resume(void){ui_type=-1;ui_selected=-1;ui_jog_shortcut=0;}
+static int ui_focus_id=22001,ui_focus_from_jog;
+static void id6_ui_resume(void){ui_type=-1;ui_selected=-1;ui_jog_shortcut=0;ui_focus_id=22001;ui_focus_from_jog=0;}
 static void id6_ui_init(resolver r) {
     ui_get_rect=(void *)r(0,"_ZNK6ZKBase11getPositionEv");
     ui_set_rect=(void *)r(0,"_ZN6ZKBase11setPositionERK14LayoutPosition");
@@ -19,7 +20,7 @@ static void ui_place(void *control,struct id6_ui_rect rect) {
     if(old&&old->left==rect.left&&old->top==rect.top&&old->width==rect.width&&old->height==rect.height)return;
     ui_set_rect(control,&rect);
 }
-static int id6_ui_focus(void *activity) {
+static int id6_ui_focus_legacy(void *activity) {
     if(!activity||!find_control||!is_visible||!ui_get_rect||!ui_set_rect)return 0;
     void *active=0;int main=0;
     const int slides[]={30003,30002,30004,30001};
@@ -37,6 +38,42 @@ static int id6_ui_focus(void *activity) {
     for(unsigned i=0;i<6;i++)ui_place(find_control(activity,ids[i]),
         (struct id6_ui_rect){(pitch-width)/2+(int)(i%(unsigned)cols)*pitch,0,width,height});
     return 1;
+}
+/* One ordinary root-level button paints the frame. The RadioGroup keeps only
+ * logical IDs, with transparent art. No internal RadioButton lookup/reparent,
+ * stale parent translation or home-sized rectangle is needed for the new UI. */
+static int id6_ui_focus(void *activity) {
+    if(!activity||!find_control||!is_visible||!visible||!ui_get_rect||!ui_set_rect)return 0;
+    void *frame=find_control(activity,800053);
+    if(!frame)return id6_ui_focus_legacy(activity);
+    void *group=find_control(activity,94001);
+    if(!ui_focus_from_jog||blank||ui_jog_shortcut||!group||!is_visible(group)){
+        if(is_visible(frame))visible(frame,0);return 0;}
+    const int ids[]={22001,22002,22003,22004,22009,22010};int index=-1;
+    for(unsigned i=0;i<6;i++)if(ui_focus_id==ids[i])index=(int)i;
+    void *active=0;int main=0,count=0;
+    const int slides[]={30003,30002,30004,30001};
+    for(unsigned i=0;i<4;i++){void *p=find_control(activity,slides[i]);
+        if(p&&is_visible(p)){active=p;main=slides[i]==30001;
+            count=main?6:slides[i]==30002?4:3;break;}}
+    const struct id6_ui_rect *p=active?ui_get_rect(active):0;
+    if(!p||index<0||index>=count||p->width<100||p->width>4096||p->height<100||p->height>2400){
+        if(is_visible(frame))visible(frame,0);return 0;}
+    int cols=main?3:4,pitch=p->width/cols;
+    int width=p->width*(main?495:420)/(main?1665:1824);
+    int height=(p->height*62+(main?570:470)/2)/(main?570:470);
+    struct id6_ui_rect rect={p->left+(pitch-width)/2+(index%cols)*pitch,p->top,width,height};
+    ui_place(frame,rect);
+    if(!is_visible(frame))visible(frame,1);
+    return 1;
+}
+static int id6_ui_focus_select(void *activity,int checked) {
+    ui_focus_id=checked;ui_focus_from_jog=1;return id6_ui_focus(activity);
+}
+static void id6_ui_focus_cancel(void *activity) {
+    ui_focus_from_jog=0;
+    void *frame=activity&&find_control?find_control(activity,800053):0;
+    if(frame&&visible)visible(frame,0);
 }
 static void id6_ui_refresh(void *activity) {
     id6_ui_focus(activity);

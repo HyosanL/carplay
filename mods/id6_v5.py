@@ -99,7 +99,9 @@ def previews(tree,out):
         '21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.\n',encoding='utf-8')
 
 
-def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False):
+def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False,focus_overlay=False,bt_startup=False):
+    if focus_overlay and home_polish not in ('r39','r40'):
+        raise ValueError('Explicit focus overlay requires the independent shortcut UI')
     original=(OTA_TREE/'lib/libzkgui.so').read_bytes()
     screen=patch(original,diag=True,menu=True,diagnostic_commands=commands(),screen_v5=True,screen_native=native_helper,main_indices=main_indices)
     data=screen.data
@@ -119,9 +121,13 @@ def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=
     data,_=gauge_patch(data)
     if home_polish:
         if dispatcher is None:raise ValueError('UI polish requires native dispatcher')
-        if home_polish=='r39':from mods.id6_r39 import patch as polish
+        if home_polish in ('r39','r40'):from mods.id6_r39 import patch as polish
         else:from mods.id6_home_polish import patch as polish
-        data,_=polish(data,original,dispatcher)
+        data,_=polish(data,original,dispatcher,**({'focus_overlay':True} if focus_overlay else {}))
+    if bt_startup:
+        if dispatcher is None:raise ValueError('BT startup hooks require native dispatcher')
+        from mods.bluetooth_startup_patch import patch as bt_patch
+        data,_=bt_patch(data,original,dispatcher)
     return data
 
 
