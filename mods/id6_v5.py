@@ -99,7 +99,7 @@ def previews(tree,out):
         '21-speed-rpm uses native speed/RPM bindings; static zero values are NOT a vehicle measurement.\n',encoding='utf-8')
 
 
-def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False,focus_overlay=False,bt_startup=False,settings_jog=False,jog_tilt=False,left_home=False):
+def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=False,diagnostic_events=False,home_polish=False,focus_overlay=False,bt_startup=False,settings_jog=False,jog_tilt=False,left_home=False,tunnel_capture=False):
     if focus_overlay and home_polish not in ('r39','r40'):
         raise ValueError('Explicit focus overlay requires the independent shortcut UI')
     original=(OTA_TREE/'lib/libzkgui.so').read_bytes()
@@ -140,6 +140,10 @@ def build_library(*, native_helper=False, grid_cols=4,main_indices=None,details=
         if not jog_tilt:raise ValueError('Left-home requires tilt')
         from mods.id6_left_home import patch as left_home_patch
         data,_=left_home_patch(data,original,dispatcher)
+    if tunnel_capture:
+        if not left_home:raise ValueError('Tunnel capture requires complete settings input profile')
+        from mods.id6_tunnel import patch as tunnel_patch
+        data,_=tunnel_patch(data,original,dispatcher)
     return data
 
 

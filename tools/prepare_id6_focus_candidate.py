@@ -28,10 +28,12 @@ BASE=ROOT/'build/id6-r42-20261024-102441-be83fd'
 SOURCES=('mods/native_id6.c','mods/carplay_speed_ipc.h','mods/carplay_yaw_ipc.h','mods/id6_home_ui.h','mods/id6_settings_ui.h','mods/bluetooth_power_diagnostics.h',
          'tests/native_id6_harness.c','tests/native_home_ui_harness.c','tests/native_focus_overlay_harness.c',
          'tests/native_left_home_harness.c','tests/native_iap_request_observer_harness.c',
+         'tests/native_tunnel_harness.c',
          'tests/native_bluetooth_power_harness.c','tests/native_settings_jog_harness.c','tests/native_jog_tilt_harness.c','tests/native_auto_capture_harness.c','tools/build_id6_native.sh','tools/build_canbus_diag_vm.sh')
 INTEGRATION=('mods/id6_v5.py','mods/id6_home_polish.py','mods/id6_r39.py','mods/id6_focus_ui.py',
              'mods/id6_settings_focus.py','mods/bluetooth_startup_patch.py','mods/id6_settings_jog.py','mods/id6_tilt.py',
              'mods/id6_left_home.py','mods/id6_settings_presentation.py',
+             'mods/id6_tunnel.py',
              'tools/verify_image_permissions.py','zkfw/squashfs_read.py','tools/prepare_id6_focus_candidate.py')
 
 
@@ -83,25 +85,28 @@ def settings_preview(tree,out):
 
 
 def build(*,deploy=False,revision='r43'):
-    if revision not in ('r43','r45','r46','r47') or (revision in ('r45','r46','r47') and not deploy):raise ValueError('Unsupported candidate revision')
+    if revision not in ('r43','r45','r46','r47','r48') or (revision in ('r45','r46','r47','r48') and not deploy):raise ValueError('Unsupported candidate revision')
     os.chdir(ROOT);verify(BASE/'pack-tree',BASE/'manifest.json')
     old=(BASE/'pack-tree/lib/libzkgui.so').read_bytes()
     args=dict(native_helper=True,grid_cols=3,main_indices=(0,1,2,4,7,6),details=True,
               diagnostic_events=True,home_polish='r39')
     if build_library(**args)!=old:raise ValueError('Current legacy builder no longer reproduces published GUI')
-    new=build_library(**args,focus_overlay=True,bt_startup=deploy,settings_jog=revision in ('r45','r46','r47'),jog_tilt=revision in ('r46','r47'),left_home=revision=='r47')
+    new=build_library(**args,focus_overlay=True,bt_startup=deploy,settings_jog=revision in ('r45','r46','r47','r48'),jog_tilt=revision in ('r46','r47','r48'),left_home=revision in ('r47','r48'),tunnel_capture=revision=='r48')
     if not deploy and new[0x136000:0x144000]!=old[0x136000:0x144000]:raise ValueError('BT text changed')
     out=ROOT/'build'/((('id6-'+revision+'-') if deploy else 'id6-focus-review-')+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:6]);out.mkdir()
     tree=out/'pack-tree';shutil.copytree(BASE/'pack-tree',tree);report=apply(tree)
     if deploy:
         from mods.id6_settings_focus import apply as settings_focus
         report['settings_focus']=settings_focus(tree)
-        if revision in ('r45','r46','r47'):
+        if revision in ('r45','r46','r47','r48'):
             from mods.id6_settings_jog import apply_ui as settings_jog_ui
             report['settings_jog']=settings_jog_ui(tree)
-        if revision=='r47':
+        if revision in ('r47','r48'):
             from mods.id6_settings_presentation import apply as settings_presentation
             report['settings_presentation']=settings_presentation(tree)
+        if revision=='r48':
+            from mods.id6_tunnel import apply_ui as tunnel_ui
+            report['tunnel_measurement']=tunnel_ui(tree)
     (tree/'lib/libzkgui.so').write_bytes(new)
     client=paramiko.SSHClient();client.load_host_keys(str(Path.home()/'.ssh/id6-vm-known-hosts'))
     client.set_missing_host_key_policy(paramiko.RejectPolicy());logs=[]
@@ -128,10 +133,11 @@ def build(*,deploy=False,revision='r43'):
         for source,name in [('tests/native_home_ui_harness.c','legacy-ui'),
                             ('tests/native_focus_overlay_harness.c','root-focus'),
                             ('tests/native_bluetooth_power_harness.c','bt-power'),
-                            *([('tests/native_settings_jog_harness.c','settings-jog')] if revision in ('r45','r46','r47') else []),
-                            *([('tests/native_jog_tilt_harness.c','jog-tilt'),('tests/native_auto_capture_harness.c','auto-capture')] if revision in ('r46','r47') else []),
-                            *([('tests/native_left_home_harness.c','left-home'),('tests/native_iap_request_observer_harness.c','iap-observer')] if revision=='r47' else [])]:
-            extra=' "$(mktemp -d /tmp/id6-bt-test.XXXXXXXX)"' if name in ('bt-power','auto-capture','iap-observer') else ''
+                            *([('tests/native_settings_jog_harness.c','settings-jog')] if revision in ('r45','r46','r47','r48') else []),
+                            *([('tests/native_jog_tilt_harness.c','jog-tilt'),('tests/native_auto_capture_harness.c','auto-capture')] if revision in ('r46','r47','r48') else []),
+                            *([('tests/native_left_home_harness.c','left-home'),('tests/native_iap_request_observer_harness.c','iap-observer')] if revision in ('r47','r48') else []),
+                            *([('tests/native_tunnel_harness.c','tunnel')] if revision=='r48' else [])]:
+            extra=' "$(mktemp -d /tmp/id6-bt-test.XXXXXXXX)"' if name in ('bt-power','auto-capture','iap-observer','tunnel') else ''
             text=execute('cd '+shlex.quote(remote)+' && gcc -O2 -fwrapv -fno-builtin -pthread '+source+' -ldl -o '+name+' && ./'+name+extra)
             for line in text.splitlines():
                 if line.startswith('FOCUS '):
@@ -167,7 +173,7 @@ def build(*,deploy=False,revision='r43'):
                 for p in sorted(tree.rglob('*')):tar.add(p,arcname=p.relative_to(tree).as_posix(),recursive=False)
             s=client.open_sftp();s.put(str(archive),remote+'/tree.tar')
             execute('mkdir '+shlex.quote(remote+'/source-tree')+' && tar --no-same-owner -xf '+shlex.quote(remote+'/tree.tar')+' -C '+shlex.quote(remote+'/source-tree'))
-            stem='UI-ID6-'+revision if revision in ('r45','r46','r47') else 'UI-ID6-r43-bt-test'
+            stem='UI-ID6-'+revision if revision in ('r45','r46','r47','r48') else 'UI-ID6-r43-bt-test'
             execute("sudo -S -p '' bash "+shlex.quote(remote+'/tools/build_canbus_diag_vm.sh')+' '+shlex.quote(remote+'/source-tree')+' '+shlex.quote(remote+'/'+stem+'.sqfs'),sudo=True)
             if 'KERNEL_ALL_INODE_PERMISSIONS_OK' not in '\n'.join(logs):raise ValueError('Missing kernel permission gate')
             sqfs=out/(stem+'.sqfs');s.get(remote+'/'+stem+'.sqfs',str(sqfs));s.close()
@@ -175,11 +181,12 @@ def build(*,deploy=False,revision='r43'):
             from tools.verify_image_permissions import verify as verify_modes
             report['permission_audit']=verify_modes(image,expected_files=after)
             report['linux_mounted_all_inode_permissions_checked']=True
-            report['native_settings_jog_harness']=revision in ('r45','r46','r47')
-            report['native_tilt_harness']=revision in ('r46','r47')
-            report['native_auto_capture_harness']=revision in ('r46','r47')
-            report['native_left_home_harness']=revision=='r47'
-            report['native_iap_request_observer_harness']=revision=='r47'
+            report['native_settings_jog_harness']=revision in ('r45','r46','r47','r48')
+            report['native_tilt_harness']=revision in ('r46','r47','r48')
+            report['native_auto_capture_harness']=revision in ('r46','r47','r48')
+            report['native_left_home_harness']=revision in ('r47','r48')
+            report['native_iap_request_observer_harness']=revision in ('r47','r48')
+            report['native_tunnel_harness']=revision=='r48'
             report.update(img_sha256=sha(image),sqfs_sha256=sha(sqfs),img_bytes=image.stat().st_size,
                 spare_bytes=report['max_wrapped_bytes']-image.stat().st_size,
                 linux_kernel_mount_and_full_tree_diff=True,flash_image_created=True)

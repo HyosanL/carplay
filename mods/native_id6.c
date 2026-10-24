@@ -69,6 +69,15 @@ static const char *models[]={"F20","F30","F48","G01","G20","G30","F06","F12","F1
 #define MODEL_COUNT (sizeof(models)/sizeof(models[0]))
 static volatile int capturing,requested,worker_busy;
 static volatile int auto_capture_pending,auto_capture_done,manual_capture_decided,diagnostic_transition;
+/* Tunnel workflow shares the bounded recorder; never opens a second UART. */
+static volatile int tunnel_pending,tunnel_mode; /* 0 ordinary,1 pending,2 active,3 ended,4 error */
+static volatile int tunnel_exported;
+static unsigned long tunnel_begin_ms,tunnel_end_ms;
+static const char *tunnel_end_reason="not_started";
+struct tunnel_signal {unsigned key,count,changes,bytes,first_ms,last_ms,change_ms,hash;unsigned char first[16],last[16];};
+static struct tunnel_signal tunnel_signals[64];
+static unsigned tunnel_signal_count,tunnel_signal_overflow,tunnel_signal_dropped;
+static volatile int tunnel_signal_busy;
 static unsigned tilt_held[3];
 static time_t started;
 static time_t started_monotonic;
@@ -166,6 +175,37 @@ static void event(const char *kind,const char *text) {
 static unsigned long monotonic_ms(void){struct timespec t;
     if(!p_clock_gettime||p_clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;
     return (unsigned long)t.tv_sec*1000ul+(unsigned long)t.tv_nsec/1000000ul;}
+static void tunnel_signal_observe(unsigned kind,const unsigned char *p,unsigned size){
+    if(tunnel_mode!=2||!capturing)return;
+    if(__sync_lock_test_and_set(&tunnel_signal_busy,1)){tunnel_signal_dropped++;return;}
+    unsigned selector=size?p[0]:256,sub=(kind==0xd0&&selector==0x43&&size>1)?p[1]:256;
+    unsigned key=(kind<<18)|(selector<<9)|sub,i;
+    for(i=0;i<tunnel_signal_count;i++)if(tunnel_signals[i].key==key)break;
+    if(i==64){tunnel_signal_overflow++;__sync_lock_release(&tunnel_signal_busy);return;}
+    unsigned hash=2166136261u;for(unsigned j=0;j<size;j++)hash=(hash^p[j])*16777619u;
+    struct tunnel_signal *s=&tunnel_signals[i];unsigned now=(unsigned)monotonic_ms();
+    if(i==tunnel_signal_count){tunnel_signal_count++;s->key=key;s->first_ms=now;for(unsigned j=0;j<size&&j<16;j++)s->first[j]=p[j];}
+    else if(s->hash!=hash||s->bytes!=size){s->changes++;s->change_ms=now;}
+    s->count++;s->hash=hash;s->bytes=size;s->last_ms=now;
+    for(unsigned j=0;j<16;j++)s->last[j]=j<size?p[j]:0;
+    __sync_lock_release(&tunnel_signal_busy);
+}
+static void export_tunnel_signals(const char *dir){
+    if(!p_snprintf||__sync_lock_test_and_set(&tunnel_signal_busy,1))return;
+    char path[640];append(path,sizeof(path),dir,"/tunnel-signals.tsv");FILE *f=f_open(path,"wb");
+    if(f){char line[700];int n=p_snprintf(line,sizeof(line),
+        "# app-visible checksum-valid channel5 frames; NOT raw CAN IDs or decoded meanings\n"
+        "# changes compare full-payload FNV32+length (not collision-proof); first/last are 16-byte prefixes\n"
+        "# max_keys=64 overflow=%u dropped=%u\nkey_hex\tframes\tchanges\tbytes\tfirst_mono_ms\tlast_mono_ms\tchange_mono_ms\tfirst16\tlast16\n",tunnel_signal_overflow,tunnel_signal_dropped);
+        if(n>0)f_write(line,1,n,f);
+        for(unsigned i=0;i<tunnel_signal_count;i++){struct tunnel_signal *s=&tunnel_signals[i];
+            n=p_snprintf(line,sizeof(line),"%08x\t%u\t%u\t%u\t%u\t%u\t%u\t",s->key,s->count,s->changes,s->bytes,s->first_ms,s->last_ms,s->change_ms);
+            if(n>0)f_write(line,1,n,f);
+            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->first[j]);f_write(line,1,n,f);}f_write("\t",1,1,f);
+            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->last[j]);f_write(line,1,n,f);}f_write("\n",1,1,f);
+        }f_close(f);
+    }__sync_lock_release(&tunnel_signal_busy);
+}
 /* Passive companion to the unchanged IAP tracer. The time below is the GUI
  * worker OBSERVATION time, not iPhone event time or proof of tunnel/GNSS loss.
  * Read only bounded 16-byte metadata; never coordinates or raw phone data. */
@@ -262,6 +302,7 @@ static void can_observe(struct can_stream *stream,const unsigned char *data,size
             if(sum&255){stream->data[0]=0;stream->bad++;continue;}
             stream->valid++;
             unsigned kind=stream->data[4],payload=size-6;
+            if(rx==1)tunnel_signal_observe(kind,stream->data+5,payload);
             if(rx==2)speed_frame(kind,stream->data+5,payload);
             if(!rx&&kind==0x4c&&payload==3&&stream->data[5]==0x10&&stream->data[6]==4&&stream->data[7]==0)can_wire_starts++;
             if(rx==1&&kind==0xde){
@@ -484,6 +525,10 @@ static int export_volume(const char *mount) {
     export_bt_diagnostic(dir);
     append(path,sizeof(path),dir,"/iap2-location.bin");copy_file("/tmp/id6-location.bin",path,65536);
     append(path,sizeof(path),dir,"/iap2-location-status.txt");copy_file("/tmp/id6-location.status",path,4096);
+    append(path,sizeof(path),dir,"/tunnel-session.txt");copy_file("/tmp/id6-tunnel.txt",path,4096);
+    append(path,sizeof(path),dir,"/tunnel-iap-before.bin");copy_file("/tmp/id6-tunnel-iap-before.bin",path,22528);
+    append(path,sizeof(path),dir,"/tunnel-before-status.txt");copy_file("/tmp/id6-tunnel-before.status",path,4096);
+    export_tunnel_signals(dir);
     export_location_inventory(dir);
     append(path,sizeof(path),dir,"/sensors-start.txt");copy_file("/tmp/id6-sensors-start.txt",path,16384);
     append(path,sizeof(path),dir,"/sensors-end.txt");sensor_inventory(path);
@@ -538,9 +583,12 @@ static void export_logs(void) {
     f_close(mounts);
     if(!successes)write_file("/tmp/id6-native-export.status","ERROR: no native writable USB export",36);
     else write_file("/tmp/id6-native-export.status","native export finished",22);
+    if(successes&&tunnel_mode==3)tunnel_exported=1;
 }
 static void schedule(void);
 static int diagnostics(int action);
+static void process_tunnel_request(void);
+static void tunnel_finished(const char *reason);
 static void start_automatic_capture(void){
     if(__sync_lock_test_and_set(&diagnostic_transition,1))return;
     if(!manual_capture_decided&&!capturing&&diagnostics(1)){
@@ -564,6 +612,7 @@ static void *worker(void *unused) {
     int previous_brightness=-1;unsigned sample_ticks=0;
     for(;;){
         if(__sync_lock_test_and_set(&auto_capture_pending,0))start_automatic_capture();
+        if(tunnel_pending)process_tunnel_request();
         if(capturing)sample_iap_requests();
         /* Start snapshots already cover startup; defer periodic sampling to
          * avoid competing with the initial handshake packet burst. */
@@ -578,13 +627,13 @@ static void *worker(void *unused) {
             f_close(f);}}
         if(capturing){FILE *f=f_open("/tmp/id6-events.log","rb");if(f){
             if(f_seek(f,0,SEEK_END)==0&&f_tell(f)>=4181984){event("STOP","event size limit");capturing=0;note("native stopped: event size limit");requested=1;}f_close(f);}}
-        if(!capturing)location_stop();
+        if(!capturing){if(tunnel_mode==2)tunnel_finished("recorder_time_size_or_clock_limit");location_stop();}
         if(__sync_lock_test_and_set(&requested,0))export_logs();
-        if(!capturing&&!requested&&!auto_capture_pending)break;
+        if(!capturing&&!requested&&!auto_capture_pending&&!tunnel_pending)break;
         p_sleep(1000000);
     }
     __sync_lock_release(&worker_busy);
-    if(requested||capturing||auto_capture_pending)schedule();
+    if(requested||capturing||auto_capture_pending||tunnel_pending)schedule();
     return 0;
 }
 static void schedule(void) {
@@ -607,6 +656,68 @@ static int diagnostics(int action) {
     requested=1;
     schedule();
     return 1;
+}
+static void tunnel_metadata(void){
+    if(!p_snprintf)return;
+    char text[1000];int n=p_snprintf(text,sizeof(text),
+        "tunnel_measurement_v1\nmode=%d\nbegin_mono_ms=%lu\nend_mono_ms=%lu\nend_reason=%s\n"
+        "event_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX/events each 4MiB\n"
+        "Sources: app-visible MCU/CAN serial RX, light/display events, existing iAP request/session metadata.\n"
+        "Not raw vehicle CAN, iPhone GNSS fix/lost, photometric measurement, or automatic tunnel detection.\n"
+        "IAP observed_mono_ms is GUI polling time, not the iPhone event time.\n",
+        tunnel_mode,tunnel_begin_ms,tunnel_end_ms,tunnel_end_reason,event_dropped,event_truncated);
+    if(n>0&&(size_t)n<sizeof(text))write_file("/tmp/id6-tunnel.txt",text,n);
+}
+static void tunnel_finished(const char *reason){
+    tunnel_pending=0;tunnel_mode=3;tunnel_exported=0;tunnel_end_ms=monotonic_ms();tunnel_end_reason=reason;tunnel_metadata();
+}
+static void tunnel_button(void *activity){
+    if(!activity||!find_control||!set_text)return;
+    void *button=find_control(activity,800023);if(!button)return;
+    const char *text=tunnel_mode==1?"터널 측정 준비 중":tunnel_mode==2?"터널 종료 / 저장":
+        tunnel_mode==3&&!tunnel_exported?"터널 로그 USB 재저장":tunnel_mode==4?"터널 측정 재시도":"터널 진입 시작";
+    set_text(button,text);
+}
+/* Worker only: export the previous recorder BEFORE making a fresh tunnel
+ * session. Keep its normal previous-file rotation and USB error reporting.
+ * A manual stop clears pending even while old USB export is in progress. */
+static void process_tunnel_request(void){
+    if(__sync_lock_test_and_set(&diagnostic_transition,1))return;
+    if(tunnel_pending){
+        if(capturing){event("TUNNEL_PREVIOUS_STOP","export existing recorder before fresh tunnel capture");capturing=0;location_stop();}
+        /* A phone may request location only once at connection. Preserve the
+         * available pre-button metadata before the fresh recorder truncates
+         * it; an empty/new capture is NOT evidence that it requested nothing. */
+        write_file("/tmp/id6-tunnel-iap-before.bin","",0);
+        int before_ok=copy_file("/tmp/id6-location.bin","/tmp/id6-tunnel-iap-before.bin",22528);
+        const char *before_status=before_ok?"Available prior gated IAP metadata copied; may predate the button. Not current GNSS fix/lost.\n":
+            "UNAVAILABLE: no prior gated IAP metadata; absence is not no request.\n";
+        write_file("/tmp/id6-tunnel-before.status",before_status,length(before_status));
+        if(started)export_logs();
+        requested=0;
+        if(tunnel_pending&&tunnel_mode==1){
+            if(diagnostics(1)){
+                if(!tunnel_pending||tunnel_mode!=1){capturing=0;location_stop();requested=1;}
+                else{
+                    while(__sync_lock_test_and_set(&tunnel_signal_busy,1))p_sleep(1000);
+                    memset(tunnel_signals,0,sizeof(tunnel_signals));tunnel_signal_count=tunnel_signal_overflow=tunnel_signal_dropped=0;
+                    __sync_lock_release(&tunnel_signal_busy);
+                    tunnel_begin_ms=monotonic_ms();tunnel_end_ms=0;tunnel_end_reason="running";tunnel_mode=2;
+                    tunnel_metadata();event("TUNNEL_BEGIN","fresh bounded capture; press tunnel button again after exit and parking");}
+            }else{tunnel_mode=4;tunnel_end_reason="recorder_start_failed";tunnel_metadata();}
+        }
+        tunnel_pending=0;
+    }
+    __sync_lock_release(&diagnostic_transition);
+}
+static int tunnel_toggle(void *activity){
+    manual_capture_decided=1;auto_capture_pending=0;
+    if(tunnel_mode==1){tunnel_finished("cancelled_while_pending");capturing=0;requested=1;schedule();tunnel_button(activity);return 1;}
+    if(__sync_lock_test_and_set(&diagnostic_transition,1))return 0;
+    if(tunnel_mode==2){event("TUNNEL_END","user pressed tunnel stop/export");tunnel_finished("user_stop");diagnostics(2);}
+    else if(tunnel_mode==3&&!tunnel_exported){requested=1;schedule();} /* retain completed capture until USB succeeds */
+    else{tunnel_exported=0;tunnel_begin_ms=tunnel_end_ms=0;tunnel_end_reason="pending";tunnel_mode=1;tunnel_pending=1;schedule();}
+    __sync_lock_release(&diagnostic_transition);tunnel_button(activity);return 1;
 }
 static void load_vehicle(void) {
     if(vehicle>=0)return;vehicle=0;
@@ -718,6 +829,8 @@ int id6_native(unsigned action,void *activity,resolver r) {
         if(error)*error=before;return result;}
     if(action==85)return jog_tilt((const uintptr_t *)activity);
     if(action==87)return left_home((const uintptr_t *)activity);
+    if(action==88)return tunnel_toggle(activity);
+    if(action==89){tunnel_button(activity);return 1;}
     if(action>=80&&action<=84){const uintptr_t *a=(const uintptr_t *)activity;
         if(action==84)tilt_held[1]=0;
         return a?id6_settings_jog(action,(void *)a[0],(int *)a[1]):0;}
@@ -729,9 +842,12 @@ int id6_native(unsigned action,void *activity,resolver r) {
     if(action==44)return ui_jog_shortcut?id6_ui_open(activity):0;
     if(action>=50&&action<=65)return id6_ui_rotate(action,activity);
     if(action>=23&&action<=29){int *error=p_errno?p_errno():0;int before=error?*error:0;
+        if(action==28&&activity)tunnel_button((void *)((const uintptr_t *)activity)[0]);
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
     if(action==1||action==2){manual_capture_decided=(int)action;int ok;
+        if(tunnel_mode==1||tunnel_mode==2){event("TUNNEL_END","ordinary diagnostic action ended tunnel workflow");tunnel_finished("ordinary_diagnostic_override");}
+        if(action==1){tunnel_mode=0;tunnel_begin_ms=tunnel_end_ms=0;tunnel_end_reason="ordinary_session";tunnel_metadata();}
         if(__sync_lock_test_and_set(&diagnostic_transition,1)){
             ok=action==2;
             if(ok){capturing=0;requested=1;schedule();}

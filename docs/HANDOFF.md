@@ -1,5 +1,19 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-24 r48 터널 전용 측정 버튼 / 시간·언어 조그 확인:** [동작·시험·한계](id6-r48-tunnel-measurement.md).
+> r47 UI/왼쪽 홈복귀를 유지하고 설정 시스템12번째 버튼800023 ‘터널 진입 시작’을 추가.
+> 첫 클릭은 기존 세션 내보내기 후 새 bounded수집, 두번째 클릭 종료/USB저장. 조그/터치 동일 콜백.
+> USB실패 시 완료 세션을 지우지 않고 같은 버튼으로 재저장; 성공 후 새 측정 가능.
+> 600초/RX·events각4MiB/직전1개 유지; 수동종료·대기중취소·시간종료 시험. 설정 UI timer5648은 pause시 해제.
+> tunnel-session.txt / tunnel-signals.tsv(64개 앱 수신키별 최초·최종 prefix/변화횟수/monotonic시각) 추가.
+> CarPlay LCP1 요청 start/stop/mask/rate는 r47 관측시각 사용. 시작 전 IAP 메타데이터도 별도로 보존.
+> raw CAN ID나 아이폰 GPS fix/lost/터널 flag 수집이 아님. raw로그/상한·overflow/drop 수와 함께 해석.
+> 기존 시간/언어 ARM분기48시험: 연월일시분 편집, 형식/확인까지 이동, 언어15항목 개별 선택/확정 경로.
+> 최종 GUI에서도 별도48시험 필수. 실차 저장/폰 활용을 입증한 것은 아님.
+> 설치 파일/최종hash/크기/회귀 결과는 releases/id6-v5-r48/verification.json을 기준으로 한다.
+> r47 릴리스는 acef6d42f9e95e95ed39bd73aaf1fcaf7d006516, 기존 공개 IMG/체크섬 그대로 유지.
+> r48도 libiap/BT daemon/홈/MCU/CAN/실험 기어·조향모델 보존. CAN0%/독립조도 미해결; 자동flash 없음.
+
 > **2026-10-24 r47 설정 조그 UI / 왼쪽 밀기 홈 복귀:** [구현·시험·한계](id6-r47-settings-and-left-home.md).
 > 사용자가 사진 대신 시뮬레이션 요청. 6설정FTU의204개 장식 상태를 투명 테두리로 교체,
 > primary1920x720의34개 장식 좌표를 실제 레이블/슬라이더/버튼에 정렬. 원래 입력/콜백/범위 유지.

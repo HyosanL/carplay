@@ -1,0 +1,276 @@
+{
+  "cases": [
+    {
+      "id": 22014,
+      "panel": "lightWnd",
+      "caption": "LightNumAdjustRadioButtonN",
+      "image": "22014.jpg"
+    },
+    {
+      "id": 22015,
+      "panel": "lightWnd",
+      "caption": "LightNumAdjustRadioButtonF",
+      "image": "22015.jpg"
+    },
+    {
+      "id": 22005,
+      "panel": "lightWnd",
+      "caption": "LightAutoSwitchRadioButton",
+      "image": "22005.jpg"
+    },
+    {
+      "id": 22006,
+      "panel": "lightWnd",
+      "caption": "daytimeLightNumAdjustRadioButtonN",
+      "image": "22006.jpg"
+    },
+    {
+      "id": 22007,
+      "panel": "lightWnd",
+      "caption": "daytimeLightNumAdjustRadioButtonF",
+      "image": "22007.jpg"
+    },
+    {
+      "id": 22008,
+      "panel": "lightWnd",
+      "caption": "nightLightNumAdjustRadioButtonN",
+      "image": "22008.jpg"
+    },
+    {
+      "id": 22009,
+      "panel": "lightWnd",
+      "caption": "nightLightNumAdjustRadioButtonF",
+      "image": "22009.jpg"
+    },
+    {
+      "id": 22016,
+      "panel": "soundWnd",
+      "caption": "VolumeRadioButtonN",
+      "image": "22016.jpg"
+    },
+    {
+      "id": 22017,
+      "panel": "soundWnd",
+      "caption": "VolumeRadioButtonF",
+      "image": "22017.jpg"
+    },
+    {
+      "id": 22018,
+      "panel": "soundWnd",
+      "caption": "TelephoneRadioButtonN",
+      "image": "22018.jpg"
+    },
+    {
+      "id": 22019,
+      "panel": "soundWnd",
+      "caption": "TelephoneRadioButtonF",
+      "image": "22019.jpg"
+    },
+    {
+      "id": 22020,
+      "panel": "soundWnd",
+      "caption": "ReverseRadioButtonN",
+      "image": "22020.jpg"
+    },
+    {
+      "id": 22021,
+      "panel": "soundWnd",
+      "caption": "ReverseRadioButtonF",
+      "image": "22021.jpg"
+    },
+    {
+      "id": 22022,
+      "panel": "soundWnd",
+      "caption": "NavigationRadioButtonN",
+      "image": "22022.jpg"
+    },
+    {
+      "id": 22023,
+      "panel": "soundWnd",
+      "caption": "NavigationRadioButtonF",
+      "image": "22023.jpg"
+    },
+    {
+      "id": 22024,
+      "panel": "languageWnd",
+      "caption": "LanguageSelectRadioButtonN",
+      "image": "22024.jpg"
+    },
+    {
+      "id": 22026,
+      "panel": "languageWnd",
+      "caption": "LanguageSelectRadioButtonF",
+      "image": "22026.jpg"
+    },
+    {
+      "id": 22027,
+      "panel": "timeDateWnd",
+      "caption": "SetYearRadioButtonN",
+      "image": "22027.jpg"
+    },
+    {
+      "id": 22028,
+      "panel": "timeDateWnd",
+      "caption": "SetYearRadioButtonF",
+      "image": "22028.jpg"
+    },
+    {
+      "id": 22029,
+      "panel": "timeDateWnd",
+      "caption": "SetMonthRadioButtonN",
+      "image": "22029.jpg"
+    },
+    {
+      "id": 22030,
+      "panel": "timeDateWnd",
+      "caption": "SetMonthRadioButtonF",
+      "image": "22030.jpg"
+    },
+    {
+      "id": 22031,
+      "panel": "timeDateWnd",
+      "caption": "SetDayRadioButtonN",
+      "image": "22031.jpg"
+    },
+    {
+      "id": 22032,
+      "panel": "timeDateWnd",
+      "caption": "SetDayRadioButtonF",
+      "image": "22032.jpg"
+    },
+    {
+      "id": 22033,
+      "panel": "timeDateWnd",
+      "caption": "SetHourRadioButtonN",
+      "image": "22033.jpg"
+    },
+    {
+      "id": 22034,
+      "panel": "timeDateWnd",
+      "caption": "SetHourRadioButtonF",
+      "image": "22034.jpg"
+    },
+    {
+      "id": 22035,
+      "panel": "timeDateWnd",
+      "caption": "SetMinRadioButtonN",
+      "image": "22035.jpg"
+    },
+    {
+      "id": 22036,
+      "panel": "timeDateWnd",
+      "caption": "SetMinRadioButtonF",
+      "image": "22036.jpg"
+    },
+    {
+      "id": 22037,
+      "panel": "timeDateWnd",
+      "caption": "SetTimeConfirRadioButton",
+      "image": "22037.jpg"
+    },
+    {
+      "id": 22038,
+      "panel": "timeDateWnd",
+      "caption": "SetTimeModeRadioButton1",
+      "image": "22038.jpg"
+    },
+    {
+      "id": 22039,
+      "panel": "timeDateWnd",
+      "caption": "SetTimeModeRadioButton2",
+      "image": "22039.jpg"
+    },
+    {
+      "id": 22001,
+      "panel": "backCarWnd",
+      "caption": "TurnLeftRightSwitchSelectRadioButton",
+      "image": "22001.jpg"
+    },
+    {
+      "id": 22003,
+      "panel": "backCarWnd",
+      "caption": "RadarDisplaytSwitchSelectRadioButton",
+      "image": "22003.jpg"
+    },
+    {
+      "id": 22002,
+      "panel": "backCarWnd",
+      "caption": "RadarSwitchSelectRadioButton",
+      "image": "22002.jpg"
+    },
+    {
+      "id": 22004,
+      "panel": "backCarWnd",
+      "caption": "TrackDisplaytSwitchSelectRadioButton",
+      "image": "22004.jpg"
+    },
+    {
+      "id": 20041,
+      "panel": "SystemWnd",
+      "image": "system-20041.jpg"
+    },
+    {
+      "id": 20007,
+      "panel": "SystemWnd",
+      "image": "system-20007.jpg"
+    },
+    {
+      "id": 20008,
+      "panel": "SystemWnd",
+      "image": "system-20008.jpg"
+    },
+    {
+      "id": 20001,
+      "panel": "SystemWnd",
+      "image": "system-20001.jpg"
+    },
+    {
+      "id": 20004,
+      "panel": "SystemWnd",
+      "image": "system-20004.jpg"
+    },
+    {
+      "id": 20005,
+      "panel": "SystemWnd",
+      "image": "system-20005.jpg"
+    },
+    {
+      "id": 20080,
+      "panel": "SystemWnd",
+      "image": "system-20080.jpg"
+    },
+    {
+      "id": 20086,
+      "panel": "SystemWnd",
+      "image": "system-20086.jpg"
+    },
+    {
+      "id": 800020,
+      "panel": "SystemWnd",
+      "image": "system-800020.jpg"
+    },
+    {
+      "id": 800021,
+      "panel": "SystemWnd",
+      "image": "system-800021.jpg"
+    },
+    {
+      "id": 800022,
+      "panel": "SystemWnd",
+      "image": "system-800022.jpg"
+    },
+    {
+      "id": 800023,
+      "panel": "SystemWnd",
+      "image": "system-800023.jpg"
+    }
+  ],
+  "states": 46,
+  "physical_device": false,
+  "primary_resolution": [
+    1920,
+    720
+  ],
+  "other_layout_transparent_states": 170,
+  "dynamic_values": "fixtures, not measured"
+}

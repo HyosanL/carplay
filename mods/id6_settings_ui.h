@@ -1,5 +1,5 @@
 /* System settings jog focus. Navigation returns IDs; rotating never clicks. */
-static const int settings_jog_buttons[]={20041,20007,20008,20001,20004,20005,20080,20086,800020,800021,800022};
+static const int settings_jog_buttons[]={20041,20007,20008,20001,20004,20005,20080,20086,800020,800021,800022,800023};
 static int id6_settings_jog(unsigned action,void *activity,int *index){
     if(!activity||!index||!find_control||!visible||!is_visible||!ui_get_rect||!ui_set_rect)return 0;
     void *frame=find_control(activity,800054);if(!frame)return 0;

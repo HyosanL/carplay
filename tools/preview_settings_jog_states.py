@@ -47,6 +47,7 @@ def export(build):
             overview.paste(old.resize((960,360)),(0,y+40));overview.paste(image.resize((960,360)),(960,y+40))
     # All system items use the C-computed rectangle of the actual button.
     from mods.id6_settings_jog import BUTTONS
+    if 800023 in n:BUTTONS=(*BUTTONS,800023)
     for ident in BUTTONS:
         kw=dict(language='ko_KR',font_fn=font,
             list_fixtures={'SettingListView':(['화면','사운드','언어','날짜 및 시간','후방 카메라','시스템'],5)},

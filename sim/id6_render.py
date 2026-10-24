@@ -75,10 +75,12 @@ def native(tree,layout,panel=None,*,list_fixtures=None,language='en_US',font_fn=
                 if caption!='SettingListView':
                     child=copy.deepcopy(template);child['position']['left']=0;child['position']['top']=0
                     child['text']=entry if isinstance(entry,str) else entry.get('text','')
+                    child['checked']=index==selected
                     if index==selected and child.get('picTab',{}).get('pic1'):
                         child['picTab']['pic0']=child['picTab']['pic1']
                     node(child,x,y+index*(item_h+spacing))
                     for sub in child.get('subItem',[]):
+                        sub['checked']=index==selected
                         if isinstance(entry,dict) and sub.get('caption') in entry:sub['text']=entry[sub['caption']]
                         node(sub,x,y+index*(item_h+spacing))
                     continue
@@ -123,7 +125,7 @@ def native(tree,layout,panel=None,*,list_fixtures=None,language='en_US',font_fn=
             elif a&2: tx+=tw-width
             else: tx+=5
             ty+=(th-n.get('fontSize',26))/2-3
-            col=n.get('colorTab',{}).get('color0',0xE7ECF2)
+            colors=n.get('colorTab',{});col=colors.get('color2' if n.get('checked') else 'color0',colors.get('color0',0xE7ECF2))
             fill=((col>>16)&255,(col>>8)&255,col&255)
             d.text((tx,ty),t,font=f,fill=fill)
         for key,value in n.items():
