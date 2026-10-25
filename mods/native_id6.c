@@ -72,6 +72,7 @@ static volatile int auto_capture_pending,auto_capture_done,manual_capture_decide
 /* Tunnel workflow shares the bounded recorder; never opens a second UART. */
 static volatile int tunnel_pending,tunnel_mode; /* 0 ordinary,1 pending,2 active,3 ended,4 error */
 static volatile int tunnel_exported;
+static unsigned tunnel_generation;
 static unsigned long tunnel_begin_ms,tunnel_end_ms;
 static const char *tunnel_end_reason="not_started";
 struct tunnel_signal {unsigned key,count,changes,bytes,first_ms,last_ms,change_ms,hash;unsigned char first[16],last[16];};
@@ -190,21 +191,24 @@ static void tunnel_signal_observe(unsigned kind,const unsigned char *p,unsigned 
     for(unsigned j=0;j<16;j++)s->last[j]=j<size?p[j]:0;
     __sync_lock_release(&tunnel_signal_busy);
 }
-static void export_tunnel_signals(const char *dir){
-    if(!p_snprintf||__sync_lock_test_and_set(&tunnel_signal_busy,1))return;
-    char path[640];append(path,sizeof(path),dir,"/tunnel-signals.tsv");FILE *f=f_open(path,"wb");
-    if(f){char line[700];int n=p_snprintf(line,sizeof(line),
+static int export_tunnel_signals(const char *dir){
+    if(!p_snprintf||__sync_lock_test_and_set(&tunnel_signal_busy,1))return 0;
+    char path[640];append(path,sizeof(path),dir,"/tunnel-signals.tsv");
+    int fd=p_open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600),ok=fd>=0;
+#define SIGNAL_WRITE(data,count) do{size_t amount=(size_t)(count);if(ok&&p_write(fd,(data),amount)!=(ssize_t)amount)ok=0;}while(0)
+    if(fd>=0){char line[700];int n=p_snprintf(line,sizeof(line),
         "# app-visible checksum-valid channel5 frames; NOT raw CAN IDs or decoded meanings\n"
         "# changes compare full-payload FNV32+length (not collision-proof); first/last are 16-byte prefixes\n"
         "# max_keys=64 overflow=%u dropped=%u\nkey_hex\tframes\tchanges\tbytes\tfirst_mono_ms\tlast_mono_ms\tchange_mono_ms\tfirst16\tlast16\n",tunnel_signal_overflow,tunnel_signal_dropped);
-        if(n>0)f_write(line,1,n,f);
+        if(n>0)SIGNAL_WRITE(line,n);else ok=0;
         for(unsigned i=0;i<tunnel_signal_count;i++){struct tunnel_signal *s=&tunnel_signals[i];
             n=p_snprintf(line,sizeof(line),"%08x\t%u\t%u\t%u\t%u\t%u\t%u\t",s->key,s->count,s->changes,s->bytes,s->first_ms,s->last_ms,s->change_ms);
-            if(n>0)f_write(line,1,n,f);
-            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->first[j]);f_write(line,1,n,f);}f_write("\t",1,1,f);
-            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->last[j]);f_write(line,1,n,f);}f_write("\n",1,1,f);
-        }f_close(f);
-    }__sync_lock_release(&tunnel_signal_busy);
+            if(n>0)SIGNAL_WRITE(line,n);else ok=0;
+            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->first[j]);SIGNAL_WRITE(line,n);}SIGNAL_WRITE("\t",1);
+            for(unsigned j=0;j<16;j++){n=p_snprintf(line,sizeof(line),"%02x",s->last[j]);SIGNAL_WRITE(line,n);}SIGNAL_WRITE("\n",1);
+        }if(!p_sync||p_sync(fd)!=0)ok=0;if(p_close(fd)!=0)ok=0;
+    }__sync_lock_release(&tunnel_signal_busy);return ok;
+#undef SIGNAL_WRITE
 }
 /* Passive companion to the unchanged IAP tracer. The time below is the GUI
  * worker OBSERVATION time, not iPhone event time or proof of tunnel/GNSS loss.
@@ -503,9 +507,8 @@ static void platform_sample(void){
     }
 }
 #include "bluetooth_power_diagnostics.h"
-static int export_volume(const char *mount) {
-    char dir[600],path[640];if(!append(dir,sizeof(dir),mount,"/ID6-DIAG-NATIVE"))return 0;
-    if(!owned_directory(dir))return 0;
+static int export_contents(const char *dir,int archive) {
+    char path[640];
     append(path,sizeof(path),dir,"/STATUS.txt");int ok=write_file(path,status,length(status));
     append(path,sizeof(path),dir,"/mounts.txt");ok=copy_file("/proc/mounts",path,32768)&&ok;
     append(path,sizeof(path),dir,"/uptime.txt");copy_file("/proc/uptime",path,4096);
@@ -528,7 +531,7 @@ static int export_volume(const char *mount) {
     append(path,sizeof(path),dir,"/tunnel-session.txt");copy_file("/tmp/id6-tunnel.txt",path,4096);
     append(path,sizeof(path),dir,"/tunnel-iap-before.bin");copy_file("/tmp/id6-tunnel-iap-before.bin",path,22528);
     append(path,sizeof(path),dir,"/tunnel-before-status.txt");copy_file("/tmp/id6-tunnel-before.status",path,4096);
-    export_tunnel_signals(dir);
+    {int signal_ok=export_tunnel_signals(dir);if(archive)ok=signal_ok&&ok;}
     export_location_inventory(dir);
     append(path,sizeof(path),dir,"/sensors-start.txt");copy_file("/tmp/id6-sensors-start.txt",path,16384);
     append(path,sizeof(path),dir,"/sensors-end.txt");sensor_inventory(path);
@@ -536,7 +539,7 @@ static int export_volume(const char *mount) {
     const char *names[]={"/memory.txt","/cpu-stat.txt","/input-devices.txt","/wireless.txt"};
     for(unsigned i=0;i<4;i++){append(path,sizeof(path),dir,names[i]);
         if(!copy_file(sources[i],path,16384)){const char missing[]="UNAVAILABLE: not evidence of absence\n";write_file(path,missing,sizeof(missing)-1);}}
-    append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);
+    if(!archive){append(path,sizeof(path),dir,"/id6-events.previous.log");copy_file("/tmp/id6-events.previous.log",path,4194304);}
     if(p_snprintf&&!__sync_lock_test_and_set(&can_summary_busy,1)){
         char summary[1800];int n=p_snprintf(summary,sizeof(summary),
           "CAN passive summary v1\nsession_start_epoch=%lu\nstart_requests=%u\nstart_wire_buffers=%u\nrx_channel5_valid=%u\nrx_bad_checksum_or_length=%u\nrx_partial_bytes=%u\nstart_accepted=%u\nstart_refused=%u\nlast_start_status=%u\nother_DE=%u\nmetadata_replies=%u\nblock_replies=%u\nversion_subtype13_messages=%u\nsummary_dropped=%u\nevent_dropped=%u\nevent_truncated=%u\n"
@@ -558,7 +561,7 @@ static int export_volume(const char *mount) {
         const char missing[]="RX unavailable: start recording before collecting CAN/app traffic.\n";
         ok=write_file(path,missing,sizeof(missing)-1)&&ok;
     }
-    append(path,sizeof(path),dir,"/id6-rx.previous.log");copy_file("/tmp/id6-rx.previous.log",path,4194304);
+    if(!archive){append(path,sizeof(path),dir,"/id6-rx.previous.log");copy_file("/tmp/id6-rx.previous.log",path,4194304);}
     append(path,sizeof(path),dir,"/carplay-speed.status");copy_file("/tmp/id6-carplay-speed.status",path,32);
     append(path,sizeof(path),dir,"/carplay-yaw.status");copy_file(ID6_YAW_STATUS_PATH,path,80);
     append(path,sizeof(path),dir,"/vehicle-yaw.bin");copy_file(ID6_YAW_IPC_PATH,path,sizeof(struct id6_yaw_snapshot));
@@ -567,9 +570,15 @@ static int export_volume(const char *mount) {
      */
     return ok;
 }
+static int export_volume(const char *mount){
+    char dir[600];if(!append(dir,sizeof(dir),mount,"/ID6-DIAG-NATIVE")||!owned_directory(dir))return 0;
+    return export_contents(dir,0);
+}
+#include "id6_tunnel_archive.h"
 static void export_logs(void) {
     FILE *mounts=f_open("/proc/mounts","r");if(!mounts){note("ERROR: native /proc/mounts unavailable");return;}
-    char line[2048],path[512];int successes=0;
+    char line[2048],path[512];int successes=0,archives=0;
+    int needs_archive=tunnel_mode==3&&tunnel_begin_ms!=0;
     while(f_gets(line,sizeof(line),mounts)){
         char *p=line;while(*p&&*p!=' ')p++;while(*p==' ')p++;
         size_t n=0;
@@ -578,12 +587,16 @@ static void export_logs(void) {
                 path[n++]=(char)((p[1]-'0')*64+(p[2]-'0')*8+p[3]-'0');p+=4;
             }else path[n++]=*p++;
         }
-        path[n]=0;if(*p==' '&&allowed(path))successes+=export_volume(path);
+        path[n]=0;if(*p==' '&&allowed(path)){
+            successes+=export_volume(path);
+            if(needs_archive)archives+=export_tunnel_archive(path);
+        }
     }
     f_close(mounts);
-    if(!successes)write_file("/tmp/id6-native-export.status","ERROR: no native writable USB export",36);
+    if(needs_archive&&!archives){const char msg[]="ERROR: tunnel session not archived; retained in RAM; retry USB / check 64-session limit\n";write_file("/tmp/id6-native-export.status",msg,sizeof(msg)-1);}
+    else if(!successes&&!archives)write_file("/tmp/id6-native-export.status","ERROR: no native writable USB export",36);
     else write_file("/tmp/id6-native-export.status","native export finished",22);
-    if(successes&&tunnel_mode==3)tunnel_exported=1;
+    if(tunnel_mode==3&&((needs_archive&&archives)||(!needs_archive&&successes)))tunnel_exported=1;
 }
 static void schedule(void);
 static int diagnostics(int action);
@@ -661,7 +674,7 @@ static void tunnel_metadata(void){
     if(!p_snprintf)return;
     char text[1000];int n=p_snprintf(text,sizeof(text),
         "tunnel_measurement_v1\nmode=%d\nbegin_mono_ms=%lu\nend_mono_ms=%lu\nend_reason=%s\n"
-        "event_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX/events each 4MiB\n"
+        "event_dropped=%u\nevent_truncated=%u\nlimits=600 seconds; RX/events each 4MiB; USB 64 separate archives, 10MiB each; never auto-delete\n"
         "Sources: app-visible MCU/CAN serial RX, light/display events, existing iAP request/session metadata.\n"
         "Not raw vehicle CAN, iPhone GNSS fix/lost, photometric measurement, or automatic tunnel detection.\n"
         "IAP observed_mono_ms is GUI polling time, not the iPhone event time.\n",
@@ -702,7 +715,7 @@ static void process_tunnel_request(void){
                     while(__sync_lock_test_and_set(&tunnel_signal_busy,1))p_sleep(1000);
                     memset(tunnel_signals,0,sizeof(tunnel_signals));tunnel_signal_count=tunnel_signal_overflow=tunnel_signal_dropped=0;
                     __sync_lock_release(&tunnel_signal_busy);
-                    tunnel_begin_ms=monotonic_ms();tunnel_end_ms=0;tunnel_end_reason="running";tunnel_mode=2;
+                    tunnel_generation++;tunnel_begin_ms=monotonic_ms();tunnel_end_ms=0;tunnel_end_reason="running";tunnel_mode=2;
                     tunnel_metadata();event("TUNNEL_BEGIN","fresh bounded capture; press tunnel button again after exit and parking");}
             }else{tunnel_mode=4;tunnel_end_reason="recorder_start_failed";tunnel_metadata();}
         }
@@ -846,6 +859,8 @@ int id6_native(unsigned action,void *activity,resolver r) {
         int result=trace(action,(const uintptr_t *)activity);if(error)*error=before;return result;}
     if(action==40)return (int)(uintptr_t)vehicle_layout((const char *)activity);
     if(action==1||action==2){manual_capture_decided=(int)action;int ok;
+        if(action==1&&(tunnel_mode==1||tunnel_mode==2||(tunnel_mode==3&&tunnel_begin_ms&&!tunnel_exported))){
+            note("ERROR: finish and archive the tunnel session before a new ordinary capture");return 0;}
         if(tunnel_mode==1||tunnel_mode==2){event("TUNNEL_END","ordinary diagnostic action ended tunnel workflow");tunnel_finished("ordinary_diagnostic_override");}
         if(action==1){tunnel_mode=0;tunnel_begin_ms=tunnel_end_ms=0;tunnel_end_reason="ordinary_session";tunnel_metadata();}
         if(__sync_lock_test_and_set(&diagnostic_transition,1)){

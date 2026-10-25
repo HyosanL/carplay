@@ -1,5 +1,19 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-25 r49 여러 터널 회차별 USB 보관:** [사용법·검증·한계](id6-r49-multi-tunnel-archives.md).
+> r48의 터널 버튼/UI를 유지하고 USB에 ID6-TUNNEL-000001, 000002… 독립 폴더를 생성.
+> 완료된 회차는 덮어쓰지 않으며 재저장은 같은 회차에 수행. 재부팅 후 기존 번호 다음으로 이어감.
+> USB마다 숫자 이름64개/회차10MiB 상한, 자동삭제 없음. 미완료·외부 파일도 보호.
+> 저장 실패 시 현재 회차를 RAM에 유지하고 다음 측정 차단; USB 재저장 성공 후 새 시작.
+> 재부팅/전원차단은 RAM 미저장 기록을 잃을 수 있음. 한 회차 최대600초, RX/events 각4MiB.
+> 터널 비교에는 모든 ID6-TUNNEL-* 폴더를 함께 비공개 ZIP 전달; COMPLETE 없는 폴더는 미완료.
+> 일반 ID6-DIAG-NATIVE는 최신 스냅샷으로 유지되므로 여러 회차 보관용으로 혼동하지 말 것.
+> 회귀1618개＋Ubuntu C harness11개(연속10회·USB실패/재시도·재부팅번호·64개 상한) 통과.
+> r48 대비 lib/libid6native.so만 변경. GUI/홈/설정/BT daemon/libiap 등2196파일 동일.
+> 실제 Linux kernel2247inode root:root0770/전체2197파일 SHA/최종추출 검증. 실차 r49는 미검증.
+> 최종 IMG/해시/크기: releases/id6-v5-r49/verification.json. CAN0%/독립조도 미해결.
+> 자동flash/main merge 없음. 공개 첨부는 IMG/체크섬만; raw device ZIP은 ignored 로컬만.
+
 > **2026-10-24 r48 터널 전용 측정 버튼 / 시간·언어 조그 확인:** [동작·시험·한계](id6-r48-tunnel-measurement.md).
 > r47 UI/왼쪽 홈복귀를 유지하고 설정 시스템12번째 버튼800023 ‘터널 진입 시작’을 추가.
 > 첫 클릭은 기존 세션 내보내기 후 새 bounded수집, 두번째 클릭 종료/USB저장. 조그/터치 동일 콜백.
