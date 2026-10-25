@@ -66,6 +66,9 @@ int main(int argc,char **argv){
     FILE *large=test_fopen("/mnt/usb3/ID6-TUNNEL-000003/too-large","wb");assert(large);
     assert(!ftruncate(fileno(large),TUNNEL_ARCHIVE_BYTES+1));fclose(large);assert(!export_tunnel_archive("/mnt/usb3"));
     mapped(p,"/mnt/usb3/ID6-TUNNEL-000003/too-large");assert(!unlink(p));
+    /* A 64-bit file size must not wrap through unsigned long on ARM32. */
+    large=test_fopen("/mnt/usb3/ID6-TUNNEL-000003/too-large","wb");assert(large);
+    assert(!ftruncate(fileno(large),((off_t)1<<32)+1));fclose(large);assert(!export_tunnel_archive("/mnt/usb3"));assert(!unlink(p));
     assert(export_tunnel_archive("/mnt/usb3"));
     /* A different empty USB can be inserted at the same mount name after a
      * partial write. Reclaim on the new volume, preserve the old incomplete. */

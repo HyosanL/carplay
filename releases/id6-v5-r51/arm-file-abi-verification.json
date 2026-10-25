@@ -1,0 +1,306 @@
+{
+  "marker": "ARM32_MUSL_DIRENT19_SEEK64_AND_RESTART_GATE_OK",
+  "helper_sha256": "ebc833c1773a8cef212130cd89ed284f11b8773cbf9db7df1cd8c6ba4b35074c",
+  "old_r50_rejection": {
+    "accepted": 0,
+    "name_offset": 19,
+    "file_size": 57,
+    "kind": "file",
+    "io": [
+      {
+        "api": "open",
+        "path": "/fixture",
+        "flags": 49152
+      },
+      {
+        "api": "open",
+        "path": "/fixture/",
+        "flags": 32768
+      },
+      {
+        "api": "open",
+        "path": "/fixture/",
+        "flags": 49152
+      }
+    ]
+  },
+  "old_r50_glibc_control": {
+    "accepted": 1,
+    "name_offset": 11,
+    "file_size": 57,
+    "kind": "file",
+    "io": [
+      {
+        "api": "open",
+        "path": "/fixture",
+        "flags": 49152
+      },
+      {
+        "api": "open",
+        "path": "/fixture/.id6-tunnel-owned",
+        "flags": 32768
+      },
+      {
+        "api": "open",
+        "path": "/fixture/.id6-tunnel-owned",
+        "flags": 49152
+      },
+      {
+        "api": "lseek",
+        "fd": 4,
+        "r1": 0,
+        "r2": 2,
+        "r3": 1879064656,
+        "stack_whence": 2020173359
+      }
+    ]
+  },
+  "corrected_cases": [
+    {
+      "accepted": 1,
+      "name_offset": 19,
+      "file_size": 0,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 1,
+      "name_offset": 19,
+      "file_size": 57,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 1,
+      "name_offset": 19,
+      "file_size": 10485760,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 0,
+      "name_offset": 19,
+      "file_size": 10485761,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 0,
+      "name_offset": 19,
+      "file_size": 4294967353,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 0,
+      "name_offset": 19,
+      "file_size": -1,
+      "kind": "file",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        },
+        {
+          "api": "lseek",
+          "fd": 4,
+          "r1": 1879064656,
+          "r2": 0,
+          "r3": 0,
+          "stack_whence": 2
+        }
+      ]
+    },
+    {
+      "accepted": 0,
+      "name_offset": 19,
+      "file_size": 57,
+      "kind": "symlink",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        }
+      ]
+    },
+    {
+      "accepted": 0,
+      "name_offset": 19,
+      "file_size": 57,
+      "kind": "directory",
+      "io": [
+        {
+          "api": "open",
+          "path": "/fixture",
+          "flags": 49152
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 32768
+        },
+        {
+          "api": "open",
+          "path": "/fixture/.id6-tunnel-owned",
+          "flags": 49152
+        }
+      ]
+    }
+  ],
+  "toggle_gates": [
+    {
+      "previous_exported": 0,
+      "tunnel_mode": 3,
+      "tunnel_pending": 0,
+      "tunnel_begin_ms": 1234,
+      "tunnel_generation": 7
+    },
+    {
+      "previous_exported": 1,
+      "tunnel_mode": 1,
+      "tunnel_pending": 1,
+      "tunnel_begin_ms": 0,
+      "tunnel_generation": 7
+    }
+  ],
+  "arm_cases_passed": 12,
+  "actual_device_usb_verified": false,
+  "limitation": "Real ARM instructions with synthetic device ABI; whole export integration uses separate Linux C harnesses"
+}

@@ -38,7 +38,7 @@ static int tunnel_archive_size(const char *dir){
         int sub=p_open(path,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
         if(sub>=0){p_close(sub);p_close(fd);ok=0;break;}
         off_t bytes=p_lseek(fd,0,SEEK_END);p_close(fd);
-        if(bytes<0||(unsigned long)bytes>TUNNEL_ARCHIVE_BYTES-total){ok=0;break;}
+        if(bytes<0||(uint64_t)bytes>TUNNEL_ARCHIVE_BYTES-total){ok=0;break;}
         total+=(unsigned)bytes;
     }p_closedir(d);return ok;
 }

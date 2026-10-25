@@ -3,6 +3,15 @@
  * after vehicle save/fsync, using the stock non-forced command. Keeps ONE
  * bounded export, while historical completed exports are left untouched.
  */
+/* This helper calls the DEVICE's musl lseek/readdir via dlsym, not the
+ * cross-compiler's glibc. ARM musl uses 64-bit off_t/ino_t even on ARM32.
+ * Pin the matching GNU header layout before any system header is included. */
+#if defined(_FILE_OFFSET_BITS) && _FILE_OFFSET_BITS != 64
+#error Native ID6 device file ABI requires _FILE_OFFSET_BITS=64
+#endif
+#ifndef _FILE_OFFSET_BITS
+#define _FILE_OFFSET_BITS 64
+#endif
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -12,12 +21,16 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <dirent.h>
+_Static_assert(sizeof(off_t)==8,"Device lseek requires a 64-bit off_t");
+_Static_assert(sizeof(((struct dirent *)0)->d_ino)==8,"Device directory inode is 64-bit");
+_Static_assert(sizeof(((struct dirent *)0)->d_off)==8,"Device directory offset is 64-bit");
+_Static_assert(offsetof(struct dirent,d_name)==19,"Device readdir name begins at byte19");
 #include "carplay_speed_ipc.h"
 #include "carplay_yaw_ipc.h"
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1;ID6-R41-YAW-EXPERIMENT-1;ID6-R50-HOME-LINK-SCOPE-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1;ID6-R41-YAW-EXPERIMENT-1;ID6-R50-HOME-LINK-SCOPE-1;ID6-R51-MUSL-FILE-ABI-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -519,6 +532,8 @@ static void platform_sample(void){
 #include "bluetooth_power_diagnostics.h"
 static int export_contents(const char *dir,int archive) {
     char path[640];
+    {const char abi[]="ID6-R51-MUSL-FILE-ABI-1\noff_t_bytes=8\ndirent_inode_bytes=8\ndirent_offset_bytes=8\ndirent_name_offset=19\nseek_api=lseek with 64-bit offset; ARM32 r2:r3 offset, stack whence\nCompile-time contract, not a physical USB acceptance proof.\n";
+     append(path,sizeof(path),dir,"/runtime-file-abi.txt");write_file(path,abi,sizeof(abi)-1);}
     append(path,sizeof(path),dir,"/STATUS.txt");int ok=write_file(path,status,length(status));
     append(path,sizeof(path),dir,"/mounts.txt");ok=copy_file("/proc/mounts",path,32768)&&ok;
     append(path,sizeof(path),dir,"/uptime.txt");copy_file("/proc/uptime",path,4096);

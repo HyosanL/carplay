@@ -1,5 +1,45 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-25 r51 터널 USB 저장 수정판:** [수정·시험·주차 확인](id6-r51-tunnel-usb-file-abi.md).
+> r50 전용폴더 빈 표식/다음 시작 차단의 파일 ABI 결함 수정. _FILE_OFFSET_BITS64,
+> off_t8byte/dirent inode8·offset8·name19 정적검사＋원본 musl lseek64 인자 규격 일치.
+> uint64 크기 비교로4GiB 이상 sparse 파일도10MiB 상한 우회 불가. runtime-file-abi.txt 내보내기 추가.
+> 실제 r50 ARM 실패(+19)/옛+11 대조군 재현 후 r51 ARM12사례(64bit seek/크기/링크/재시작 gate) 통과.
+> 회귀1618개/Ubuntu C12개(연속10회·실패재저장·저장후다음시작·번호/상한/무삭제) 통과.
+> Linux mksquashfs xz128KiB/kernel 전체 비교/2247inode0770/최종2197SHA, 최종helper ARM 재검증 통과.
+> r50 대비 lib/libid6native.so만 변경. GUI/FTU/BT daemon/libiap/홈 바로가기 등2196파일 동일.
+> IMG build/id6-r51-20261025-180820-12578c/UI-ID6-r51.img,20431420bytes/여유258048.
+> SHA645462d9ce8844036ae9a9cc59c160f62a9210b25a9f74d3574056f06df3eade.
+> 기준 releases/id6-v5-r51/verification.json, arm-file-abi-verification.json. 실차 r51 반복저장은 미검증.
+> 설치 후 정차 상태 시작→몇초→종료/저장→시작복귀를2회 확인. 기존 미완료000001 보호하여000002부터 가능.
+> 실패보호 차단/64회차·10MiB상한/무삭제 유지. CAN0%/독립조도 미해결. 자동flash/main merge/raw업로드 없음.
+
+> **2026-10-25 터널 조건 사용자 보충:** 시작 때 이미 전조등ON(이전 터널 출구 후 소등 지연 중).
+> 다음 터널1개 통과 후 저장했으나 다시 시작이 안 떠서 추가 수집 못함.
+> 최초밝기38/+37.470초8D01은 새 터널 진입·신규 점등 증거가 아니다. 입구/출구 상대시각은 미확정.
+> 새 시작 차단은 미완료 회차 보존(tunnel_mode3 && !tunnel_exported) 동작과 일치.
+> 안전장치만 해제해 기록을 버리지 말 것. 전용 저장 ABI부터 수정/ARM32 시험 후 완료→재시작 검증 필요.
+> 이 보충 턴도 상황 분석/로컬 문서 갱신만 수행. 앱 소스/IMG/릴리스 변경 없음.
+
+> **2026-10-25 r50 첫 터널 로그 / 전용 보관 실패 발견:** ignored
+> build/device-logs/20261025-r50-tunnel-01/analysis.md, inspect_capture.py, reproduce_archive_abi.py 참조.
+> 약60.848초/유효313프레임/drop0. 시작 밝기38, +37.470초8D01/밝기38 요청, 밝음 복귀 기록 없음.
+> 시작 전 IAP512bytes에는 mask7/rate4/해당 callback없음. 구간 IAP0bytes; 속도4/gyro5·GPS loss 미입증.
+> 터널ZIP은 소유표식뿐/COMPLETE없음, 일반ZIP에는 현재 기록 보존＋export ERROR. 실차 반복저장 합격 아님.
+> 배포 ARM helper readdir d_name+11, 원본 musl GUI+19 불일치 확인. 실제 ARM helper emulation에서
+> offset19 entry를 주면 자기 디렉터리를 파일로 검사하다 복사 전 실패 재현. offset11 대조군 통과.
+> lseek도 helper32bit 인자 vs 원본64bit ABI 불일치. GNU glibc ARM 빌드/실기 musl ABI 교정 필요.
+> Ubuntu64 native harness만으로 ARM32 libc ABI까지 검증한 것은 아님. 아래 r49/r50 시험통과와 구분.
+> 이 턴은 분석/로컬재현만. 새IMG/런타임수정/릴리스 없음. 저장 수정 전 추가 터널 반복시험 권하지 않음.
+> 시작 전조등ON은 위 사용자 보충으로 확인. 실제 진입/출구 상대시각은 미확정. 원본 ZIP 공개 업로드 없음.
+
+> **2026-10-25 r50 홈 바로가기 실차 표시 확인:** 사용자 ‘잘 뜨네’ 보고＋새 ZIP의
+> home-link-status.txt에서 lookup=owner_noload/button_picture_api=1 확인. GUI 소유 핸들 fallback 실제 사용.
+> 마지막 snapshot은 type0/home1/page0/show0(그 시점 바로가기 숨김)이며 연결 중 수치 기록은 아님.
+> 홈 표시 성공은 사용자 직접 확인. 조그 실행/선택색/AA/터널 반복저장은 이 보고만으로 검증하지 않는다.
+> 원본 ZIP/로컬 분석: ignored build/device-logs/20261025-r50-home-shortcut/; 공개 업로드 없음.
+> 아래 ‘미확인’은 r50 배포 당시 기록. 이번 ZIP의 RX/iAP는0bytes이므로 CAN·터널 신호 판정 불가.
+
 > **2026-10-25 r50 홈 CarPlay 바로가기 누락 수정 후보:** [증거·수정·실차 확인](id6-r50-home-link-shortcut.md).
 > 사용자: CarPlay 자동 진입 정상, 홈 바로가기만 안 보임. BT OFF 증상과 구분.
 > dlsym(NULL)만 사용하던 getter 조회가 RTLD_LOCAL GUI/PLT 호출에서 실패하는 것을 Linux에서 재현.
