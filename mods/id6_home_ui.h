@@ -6,11 +6,29 @@ static int (*ui_link_type)(void);
 static void (*ui_button_pic)(void *,int,const char *);
 static int ui_type=-1,ui_jog_shortcut,ui_selected=-1;
 static int ui_focus_id=22001,ui_focus_from_jog;
+static int ui_link_lookup,ui_observed_type=-1,ui_observed_home=-1,ui_observed_page=-1,ui_observed_show=-1;
 static void id6_ui_resume(void){ui_type=-1;ui_selected=-1;ui_jog_shortcut=0;ui_focus_id=22001;ui_focus_from_jog=0;}
+/* The GUI can be dlopen(RTLD_LOCAL): its lk getter is then invisible to
+ * dlsym(NULL,...), even though SDK symbols and normal projection still work.
+ * The dispatcher passes its GUI-owned dlsym PLT as resolver. Locate that owner,
+ * take a NOLOAD handle to the ALREADY loaded object, and resolve there. Never
+ * load another GUI, promote its scope, or infer connectivity from BT alone. */
+static void *id6_ui_owner_symbol(resolver r,const char *name){
+    struct id6_ui_dl_info {const char *path;void *base;const char *symbol;void *address;} info={0};
+    int (*address_of)(const void *,void *)=(void *)r(0,"dladdr");
+    void *(*loaded)(const char *,int)=(void *)r(0,"dlopen");
+    int (*release)(void *)=(void *)r(0,"dlclose");
+    if(!address_of||!loaded||!release||!address_of((const void *)r,&info)||!info.path||!info.path[0])return 0;
+    void *owner=loaded(info.path,2|4); /* Linux RTLD_NOW | RTLD_NOLOAD */
+    if(!owner)return 0;
+    void *symbol=r(owner,name);release(owner);return symbol;
+}
 static void id6_ui_init(resolver r) {
     ui_get_rect=(void *)r(0,"_ZNK6ZKBase11getPositionEv");
     ui_set_rect=(void *)r(0,"_ZN6ZKBase11setPositionERK14LayoutPosition");
     ui_link_type=(void *)r(0,"_ZN2lk15get_lylink_typeEv");
+    ui_link_lookup=ui_link_type?1:0;
+    if(!ui_link_type){ui_link_type=id6_ui_owner_symbol(r,"_ZN2lk15get_lylink_typeEv");if(ui_link_type)ui_link_lookup=2;}
     ui_button_pic=(void *)r(0,"_ZN8ZKButton18setButtonStatusPicEiPKc");
 }
 static int ui_family(int type){return type==1||type==2?1:type==3||type==4?2:0;}
@@ -79,9 +97,11 @@ static void id6_ui_refresh(void *activity) {
     id6_ui_focus(activity);
     if(!activity||!find_control||!is_visible||!current_page||!visible)return;
     void *home=find_control(activity,30001),*button=find_control(activity,800052);
-    if(!button)return;
-    int family=ui_link_type?ui_family(ui_link_type()):0;
-    int show=home&&is_visible(home)&&current_page(home)==0&&!blank&&family&&ui_button_pic;
+    if(!button){ui_observed_show=-2;return;}
+    int type=ui_link_type?ui_link_type():-1,family=ui_family(type);
+    int home_visible=home&&is_visible(home),page=home?current_page(home):-1;
+    int show=home_visible&&page==0&&!blank&&family&&ui_button_pic;
+    ui_observed_type=type;ui_observed_home=home_visible;ui_observed_page=page;ui_observed_show=!!show;
     void *group=find_control(activity,94001);
     int selected=show&&ui_jog_shortcut&&group&&is_visible(group);
     if(show&&set_picture&&(ui_type!=family||ui_selected!=selected)){

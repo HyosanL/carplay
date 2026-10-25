@@ -17,7 +17,7 @@
 
 typedef void *(*resolver)(void *,const char *);
 __attribute__((visibility("default"),used))
-const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1;ID6-R41-YAW-EXPERIMENT-1";
+const char id6_native_capabilities[]="ID6-R27-SAVE-REBOOT-1;ID6-R28-EVENT-TRACE-1;ID6-R30-CAN-SUMMARY-1;ID6-R31-LOCATION-METADATA-1;ID6-R32-LOCATION-CALLBACK-1;ID6-R33-WIDE-DIAGNOSTICS-1;ID6-R34-CARPLAY-ROUTES-1;ID6-R35-CARPLAY-STACK-FIX-1;ID6-R36-IAP-SESSION-METADATA-1;ID6-R38-HOME-UI-1;ID6-R39-SHORTCUT-STATES-1;ID6-R41-YAW-EXPERIMENT-1;ID6-R50-HOME-LINK-SCOPE-1";
 static resolver resolve;
 static FILE *(*f_open)(const char *,const char *);
 static size_t (*f_read)(void *,size_t,size_t,FILE *);
@@ -148,6 +148,16 @@ static int write_file(const char *path,const void *data,size_t size) {
     if(fd<0)return 0;size_t n=0;
     while(n<size){ssize_t x=p_write(fd,(const char *)data+n,size-n);if(x<=0)break;n+=(size_t)x;}
     int ok=n==size;if(p_sync&&p_sync(fd)!=0)ok=0;if(p_close(fd)!=0)ok=0;return ok;
+}
+/* Cached UI-thread observations only; exporting never calls GUI/phone APIs. */
+static int export_home_link_status(const char *dir){
+    if(!p_snprintf)return 0;char path[640],text[512];
+    if(!append(path,sizeof(path),dir,"/home-link-status.txt"))return 0;
+    int n=p_snprintf(text,sizeof(text),
+        "ID6-R50-HOME-LINK-SCOPE-1\nlookup=%s\nlast_type=%d\nlast_home_visible=%d\nlast_page=%d\nlast_show_requested=%d\nbutton_picture_api=%d\nnegative_values=not_observed_or_missing; show_is_request_not_panel_proof\n",
+        ui_link_lookup==2?"owner_noload":ui_link_lookup==1?"global":"unavailable",
+        ui_observed_type,ui_observed_home,ui_observed_page,ui_observed_show,ui_button_pic!=0);
+    return n>0&&(size_t)n<sizeof(text)&&write_file(path,text,(size_t)n);
 }
 static void note(const char *message) {status=message;write_file("/tmp/id6-native.status",message,length(message));}
 static unsigned location_session;
@@ -532,6 +542,7 @@ static int export_contents(const char *dir,int archive) {
     append(path,sizeof(path),dir,"/tunnel-iap-before.bin");copy_file("/tmp/id6-tunnel-iap-before.bin",path,22528);
     append(path,sizeof(path),dir,"/tunnel-before-status.txt");copy_file("/tmp/id6-tunnel-before.status",path,4096);
     {int signal_ok=export_tunnel_signals(dir);if(archive)ok=signal_ok&&ok;}
+    export_home_link_status(dir);
     export_location_inventory(dir);
     append(path,sizeof(path),dir,"/sensors-start.txt");copy_file("/tmp/id6-sensors-start.txt",path,16384);
     append(path,sizeof(path),dir,"/sensors-end.txt");sensor_inventory(path);

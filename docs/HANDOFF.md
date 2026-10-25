@@ -1,5 +1,19 @@
 # 다른 PC / Codex 인수인계 — 2026-09-23
 
+> **2026-10-25 r50 홈 CarPlay 바로가기 누락 수정 후보:** [증거·수정·실차 확인](id6-r50-home-link-shortcut.md).
+> 사용자: CarPlay 자동 진입 정상, 홈 바로가기만 안 보임. BT OFF 증상과 구분.
+> dlsym(NULL)만 사용하던 getter 조회가 RTLD_LOCAL GUI/PLT 호출에서 실패하는 것을 Linux에서 재현.
+> 실패 때만 GUI 소유 PLT의 dladdr 경로＋RTLD_NOLOAD 핸들에서 getter 조회, 즉시 참조 해제.
+> 새 GUI/투사 연결 로딩·GLOBAL 승격 없음. global 성공 경로와 연결 family1..4/기존 표시 gate 유지.
+> 회색 기본/터치 누름·조그 선택 빨강/연결 해제 숨김, 터치·가운데 누름으로 기존 투사 화면 복귀.
+> USB home-link-status.txt에 lookup/type/home/page/show-request/API 관측값 추가. 실제 그림 표시 증거 아님.
+> 회귀1618개＋Ubuntu12 C harness/실제 loader scope 시험 통과. 실차 원인·r50 표시 성공은 미확인.
+> r49 대비 lib/libid6native.so만 변경. GUI/FTU/BT daemon/libiap/자동 투사 진입 등2196파일 동일.
+> r49 터널별 보관 유지. Linux kernel2247inode0770·전체2197SHA·최종추출 통과.
+> IMG build/id6-r50-20261025-140516-9fd876/UI-ID6-r50.img,20427324bytes/여유262144.
+> SHA9776981aa58865e4d0d92ff42d2efc4156a82cd0bf20d0f7f1f06475d003d35a.
+> 기준 releases/id6-v5-r50/verification.json. CAN0%/독립조도 미해결; raw ZIP 비공개/자동flash·main merge 없음.
+
 > **2026-10-25 r49 여러 터널 회차별 USB 보관:** [사용법·검증·한계](id6-r49-multi-tunnel-archives.md).
 > r48의 터널 버튼/UI를 유지하고 USB에 ID6-TUNNEL-000001, 000002… 독립 폴더를 생성.
 > 완료된 회차는 덮어쓰지 않으며 재저장은 같은 회차에 수행. 재부팅 후 기존 번호 다음으로 이어감.
